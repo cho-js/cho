@@ -25,6 +25,7 @@ import {
   Get,
   Middlewares,
   Module,
+  Post,
   Ws,
   WsClose,
   WsMessage,
@@ -747,6 +748,198 @@ served(`a socket, served on ${RUNTIME}`, () => {
         '{"error":"who are you?"}',
       );
       await stop(server, app);
+    });
+
+    /** What the routes of {@link plain} saw of a client that went away. */
+    type Seen = { cancelled: number; aborted: number };
+
+    /**
+     * A controller, `Plain`, at `plain`: a socket, a route that answers with
+     * the body of its request, and one that answers with a stream it never
+     * ends.
+     */
+    function plain(seen: Seen) {
+      class Plain {
+        join() {}
+        echo(ctx: ChoWebContext) {
+          return ctx.req.text();
+        }
+        stream(ctx: ChoWebContext) {
+          ctx.req.signal.addEventListener("abort", () => seen.aborted++);
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode("first\n"));
+              },
+              cancel() {
+                seen.cancelled++;
+              },
+            }),
+            { headers: { "content-type": "text/plain" } },
+          );
+        }
+      }
+      legacy(Ws("socket"), Plain, "join");
+      legacy(Post("echo"), Plain, "echo");
+      legacy(Get("stream"), Plain, "stream");
+      Controller({ route: "plain" })(Plain);
+      return Plain;
+    }
+
+    /** A request that asks for an upgrade to HTTP/2, as `curl --http2` does. */
+    const h2c = (method: string, path: string, more = "", body = "") =>
+      `${method} ${path} HTTP/1.1\r\nHost: localhost\r\n` +
+      `Connection: Upgrade, HTTP2-Settings\r\nUpgrade: h2c\r\n` +
+      `HTTP2-Settings: AAMAAABkAAQAoAAAAAIAAAAA\r\n${more}\r\n${body}`;
+
+    /** Everything the server wrote to a connection, as text. */
+    const written = (connection: Awaited<ReturnType<typeof raw>>) =>
+      `${connection.head()}\r\n\r\n${
+        new TextDecoder().decode(connection.body())
+      }`;
+
+    it("answers a request that asks for another upgrade as any request", async () => {
+      const seen: Seen = { cancelled: 0, aborted: 0 };
+      const { app, server } = await start(plain(seen));
+
+      // its body reaches the route
+      const posted = await raw(
+        server,
+        h2c("POST", "/plain/echo", "Content-Length: 7\r\n", '{"a":1}'),
+      );
+      await until(() => written(posted).includes('{"a":1}'), "the body");
+      assert.match(posted.head(), /^HTTP\/1\.1 200 OK/);
+      posted.socket.destroy();
+
+      // its response is streamed, and a client that goes away ends it
+      const streamed = await raw(server, h2c("GET", "/plain/stream"));
+      await until(() => written(streamed).includes("first"), "the stream");
+      assert.match(streamed.head(), /^HTTP\/1\.1 200 OK/);
+      assert.deepEqual(seen, { cancelled: 0, aborted: 0 });
+      streamed.socket.destroy();
+      await until(
+        () => seen.cancelled === 1 && seen.aborted === 1,
+        "the end of the stream",
+      );
+      await stop(server, app);
+    });
+
+    it("answers such a request on a node:http server of your own", async () => {
+      const seen: Seen = { cancelled: 0, aborted: 0 };
+      class Feature {}
+      Module({ controllers: [plain(seen)] })(Feature);
+      const app = await ChoWeb.create(Feature);
+      const { createServer } = await import("node:http");
+      // The server gives every upgrade to the listener, whatever it names.
+      const native = createServer((_request, response) => {
+        response.end("mine");
+      });
+      native.on("upgrade", nodeUpgrade(app));
+      await new Promise<void>((resolve) =>
+        native.listen(0, "127.0.0.1", resolve)
+      );
+      const { port } = native.address() as { port: number };
+      const server = { port } as ChoWebServer;
+
+      // a body that comes with the headers, and one that comes after them
+      const posted = await raw(
+        server,
+        h2c("POST", "/plain/echo", "Content-Length: 7\r\n", '{"a":1}'),
+      );
+      await posted.ended;
+      assert.match(posted.head(), /^HTTP\/1\.1 200 OK/);
+      assert.match(posted.head().toLowerCase(), /connection: close/);
+      assert.equal(new TextDecoder().decode(posted.body()), '{"a":1}');
+
+      const late = await raw(
+        server,
+        h2c("POST", "/plain/echo", "Content-Length: 11\r\n", "hello"),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      late.socket.write(" world");
+      await late.ended;
+      assert.equal(new TextDecoder().decode(late.body()), "hello world");
+
+      // a response is streamed, and a client that goes away ends it
+      const streamed = await raw(server, h2c("GET", "/plain/stream"));
+      await until(() => written(streamed).includes("first"), "the stream");
+      assert.match(streamed.head(), /^HTTP\/1\.1 200 OK/);
+      assert.deepEqual(seen, { cancelled: 0, aborted: 0 });
+      streamed.socket.destroy();
+      await until(
+        () => seen.cancelled === 1 && seen.aborted === 1,
+        "the end of the stream",
+      );
+
+      await app.close();
+      await new Promise((resolve) => native.close(resolve));
+    });
+
+    it("reads the body from the connection, when Node.js left it there", async () => {
+      // A Node.js that does not read the body of a request that asks for an
+      // upgrade gives the listener the connection as it is: the body is what
+      // came with the headers, then what the connection reads.
+      const seen: Seen = { cancelled: 0, aborted: 0 };
+      class Feature {}
+      Module({ controllers: [plain(seen)] })(Feature);
+      const app = await ChoWeb.create(Feature);
+      const listener = nodeUpgrade(app);
+      const { duplexPair } = await import("node:stream");
+
+      /** Give the listener a request, and collect what it answers. */
+      const ask = (
+        headers: Record<string, string>,
+        head: string,
+        method = "POST",
+        path = "/plain/echo",
+      ) => {
+        const [client, socket] = duplexPair();
+        const all = { host: "localhost", upgrade: "h2c", ...headers };
+        const incoming = {
+          method,
+          url: path,
+          headers: all,
+          rawHeaders: Object.entries(all).flat(),
+          socket,
+          readableLength: 0,
+        };
+        let answer = "";
+        client.on("data", (chunk) => answer += String(chunk));
+        const ended = new Promise<void>((resolve) => client.on("end", resolve));
+        listener(loose(incoming), socket, new TextEncoder().encode(head));
+        return { client, ended, answer: () => answer };
+      };
+
+      const whole = ask({ "content-length": "7" }, '{"a":1}');
+      await whole.ended;
+      assert.match(whole.answer(), /^HTTP\/1\.1 200 OK\r\n/);
+      assert.match(whole.answer(), /\r\n\r\n\{"a":1\}$/);
+
+      // in pieces, and nothing of what follows the body
+      const pieces = ask({ "content-length": "11" }, "hel");
+      pieces.client.write("lo wo");
+      pieces.client.write("rld, and more");
+      await pieces.ended;
+      assert.match(pieces.answer(), /\r\n\r\nhello world$/);
+
+      // a body with no length cannot be read from the connection
+      const chunked = ask(
+        { "transfer-encoding": "chunked" },
+        "5\r\nhello\r\n0\r\n\r\n",
+      );
+      await chunked.ended;
+      assert.match(chunked.answer(), /^HTTP\/1\.1 411 Length Required\r\n/);
+
+      // a response is streamed, and a client that goes away ends it
+      const streamed = ask({}, "", "GET", "/plain/stream");
+      await until(() => streamed.answer().includes("first"), "the stream");
+      assert.deepEqual(seen, { cancelled: 0, aborted: 0 });
+      streamed.client.destroy();
+      await until(
+        () => seen.cancelled === 1 && seen.aborted === 1,
+        "the end of the stream",
+      );
+      await app.close();
     });
 
     it("upgrades on a node:http server of your own, with nodeUpgrade()", async () => {

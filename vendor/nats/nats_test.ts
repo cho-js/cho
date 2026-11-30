@@ -1024,6 +1024,41 @@ stream_suite("NatsLinker, with JetStream", { timeout: 60_000 }, () => {
     await app.close();
   });
 
+  it("stops when its consumer is deleted, and tells the application", async () => {
+    const prefix = unique("js-deleted");
+    const stream = unique("ORDERS");
+    const queue = unique("queue");
+    const subject = `${prefix}.orders.created`;
+    await make_streams({ [stream]: [subject] });
+    const fatal: Error[] = [];
+    const app = await ChoMessage.create(orders_app(() => undefined), {
+      prefix,
+      linker: new NatsLinker({
+        connect,
+        queue,
+        onFatal: (error) => void fatal.push(error),
+        jetstream: {
+          client: (nc): JetStreamClientLike => jetstream(nc),
+          streams: [stream],
+        },
+      }),
+    });
+    await app.start();
+    await with_client(async (client) => {
+      const manager = await jetstreamManager(client);
+      await manager.consumers.delete(stream, consumer_name(queue, subject));
+    });
+    // The server tells the request that waits for messages; a client that
+    // was not told finds out when it misses two heartbeats, which is longer.
+    await until(() => fatal.length > 0, "onFatal is called", 50_000);
+    assert.equal(fatal.length, 1);
+    assert.equal(
+      (fatal[0] as { code?: string }).code,
+      "CHO_NATS_SUBSCRIPTION_FAILED",
+    );
+    await app.close();
+  });
+
   it("acknowledges the message in hand when the application closes", async () => {
     const prefix = unique("js-close");
     const stream = unique("ORDERS");

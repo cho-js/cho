@@ -139,7 +139,12 @@ class FakeJetStream implements JetStreamClientLike {
   readonly consumers = {
     get: (_stream: string, name: string) =>
       Promise.resolve({
-        consume: (options?: { max_messages?: number }) => {
+        consume: (
+          options?: {
+            max_messages?: number;
+            abort_on_missing_resource?: boolean;
+          },
+        ) => {
           this.consumed.set(name, options);
           const feed = new FakeMessages();
           this.feeds.set(name, feed);
@@ -441,9 +446,17 @@ describe("StreamReader: starting", () => {
         max_ack_pending: 4,
       }],
     ]);
+    // `abort_on_missing_resource`: the client ends the messages of a
+    // consumer that is no longer there, where it would wait for it.
     assert.deepEqual([...jetstream.consumed], [
-      ["group_orders_created", { max_messages: 4 }],
-      ["group_orders_eu_paid", { max_messages: 4 }],
+      ["group_orders_created", {
+        max_messages: 4,
+        abort_on_missing_resource: true,
+      }],
+      ["group_orders_eu_paid", {
+        max_messages: 4,
+        abort_on_missing_resource: true,
+      }],
     ]);
     // A route of a stream is not subscribed to.
     assert.deepEqual(connection.subscribed, []);

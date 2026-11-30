@@ -367,6 +367,74 @@ describe("FrameReader", () => {
     }
   });
 
+  it("joins fragments that are empty, and keeps nothing of them", () => {
+    const empty = client_frame(0, "", { fin: false });
+    const reader = new FrameReader(4);
+    // more fragments than the bytes a message can hold: they are not counted
+    // as bytes, and none is refused
+    const events: FrameEvent[] = [
+      ...reader.push(client_frame(1, "", { fin: false })),
+      ...reader.push(client_frame(0, "He", { fin: false })),
+    ];
+    for (let i = 0; i < 1000; i++) {
+      events.push(...reader.push(empty));
+    }
+    events.push(
+      ...reader.push(client_frame(0, "y!", { fin: false })),
+      ...reader.push(client_frame(0, "")),
+      ...reader.push(client_frame(1, "next")),
+    );
+    assert.deepEqual(events, [
+      { type: "message", data: "Hey!" },
+      { type: "message", data: "next" },
+    ]);
+  });
+
+  it("reads a large message that arrives in small pieces", () => {
+    // Three fragments, of sizes that are not a multiple of the mask, cut in
+    // pieces that are not either: the payload of a frame is read as it
+    // arrives, and the mask goes on where the piece before stopped.
+    const size = 100_003;
+    const whole = new Uint8Array(size);
+    for (let i = 0; i < size; i++) {
+      whole[i] = (i * 31) & 0xff;
+    }
+    const bytes = [
+      ...client_frame(2, whole.subarray(0, 70_001), { fin: false }),
+      ...client_frame(9, "still there?"),
+      ...client_frame(0, whole.subarray(70_001, 70_003), { fin: false }),
+      ...client_frame(0, whole.subarray(70_003)),
+    ];
+    for (const step of [7, 1021, bytes.length]) {
+      const reader = new FrameReader(size);
+      const events: FrameEvent[] = [];
+      for (let at = 0; at < bytes.length; at += step) {
+        events.push(
+          ...reader.push(new Uint8Array(bytes.slice(at, at + step))),
+        );
+      }
+      assert.equal(events.length, 2, `in pieces of ${step}`);
+      assert.deepEqual(events[0], {
+        type: "ping",
+        data: text.encode("still there?"),
+      });
+      const [, message] = events as [FrameEvent, { data: Uint8Array }];
+      assert.deepEqual(message.data, whole, `in pieces of ${step}`);
+      // bytes of its own, and no more than the message
+      assert.equal(message.data.buffer.byteLength, size);
+    }
+  });
+
+  it("reads a message of one frame whose payload comes after its header", () => {
+    const frame = client_frame(1, "late");
+    const reader = new FrameReader(MAX);
+    assert.deepEqual(reader.push(frame.subarray(0, 6)), []);
+    assert.deepEqual(reader.push(frame.subarray(6, 8)), []);
+    assert.deepEqual(reader.push(frame.subarray(8)), [
+      { type: "message", data: "late" },
+    ]);
+  });
+
   it("reads a close frame, and nothing after it", () => {
     assert.deepEqual(
       read(

@@ -50,8 +50,16 @@ export interface JetStreamMessagesLike
 
 /** What the adapter needs of a consumer of the JetStream client. */
 export interface JetStreamConsumerLike {
-  /** Ask for the messages of the consumer, as they come. */
-  consume(options?: { max_messages?: number }): Promise<JetStreamMessagesLike>;
+  /**
+   * Ask for the messages of the consumer, as they come.
+   *
+   * With `abort_on_missing_resource`, the messages end with an error when
+   * the consumer, or its stream, is no longer there. Without it the client
+   * goes on asking, for a consumer that may come back.
+   */
+  consume(
+    options?: { max_messages?: number; abort_on_missing_resource?: boolean },
+  ): Promise<JetStreamMessagesLike>;
 }
 
 /** What the adapter needs of the manager of the JetStream client. */
@@ -333,7 +341,14 @@ export class StreamReader {
         );
         await manager.consumers.add(stream, settings);
         reading.messages = await (await client.consumers.get(stream, consumer))
-          .consume({ max_messages: concurrency });
+          .consume({
+            max_messages: concurrency,
+            // A consumer that was deleted, or whose stream was, ends its
+            // messages with an error: the adapter stops, and says so. The
+            // client would otherwise wait for it to come back, and the
+            // route would receive nothing, with no word of it.
+            abort_on_missing_resource: true,
+          });
       } catch (cause) {
         // What was asked for is given back: nothing was read yet.
         await this.stop();

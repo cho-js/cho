@@ -71,19 +71,25 @@ class FakeConsumer implements KafkaConsumerLike {
   closed: (boolean | undefined)[] = [];
   consume_error: Error | undefined;
   close_error: Error | undefined;
+  /** How many times the pump asked to join. */
+  asked = 0;
+  /** What a join waits for, when the test holds it. */
+  joining: Promise<void> | undefined;
 
   /** The stream the pump reads. */
   get stream(): FakeStream {
     return this.streams[this.consumed.length - 1]!;
   }
 
-  consume(options: KafkaConsumeOptionsLike) {
+  async consume(options: KafkaConsumeOptionsLike) {
+    this.asked++;
     if (this.consume_error) {
-      return Promise.reject(this.consume_error);
+      throw this.consume_error;
     }
+    await this.joining;
     this.consumed.push(options);
     this.streams[this.consumed.length - 1] ??= new FakeStream();
-    return Promise.resolve(this.stream);
+    return this.stream;
   }
 
   close(force?: boolean) {
@@ -779,6 +785,45 @@ describe("Pump", () => {
     assert.deepEqual(fatal, []);
     await pump.stop();
     assert.equal(consumer.streams[1]!.closed, true);
+  });
+
+  it("stops while the topics are read again", async () => {
+    // A stop that comes while the group is joined again closes the stream
+    // before, which has ended: the new one is closed too, not read.
+    const { pump, consumer, fatal } = pump_of([route("orders", () => {})]);
+    await pump.start();
+    const joining = deferred();
+    consumer.joining = joining.promise;
+    consumer.stream.push(new Error("rebalance in progress"));
+    await until(() => consumer.asked === 2);
+    let stopped = false;
+    const stop = pump.stop().then(() => void (stopped = true));
+    joining.resolve();
+    await until(() => stopped);
+    await stop;
+    assert.equal(consumer.streams.length, 2);
+    assert.equal(consumer.streams[1]!.closed, true);
+    assert.deepEqual(consumer.closed, [true]);
+    assert.deepEqual(fatal, []);
+  });
+
+  it("reads nothing when it is stopped while it joins", async () => {
+    const seen: string[] = [];
+    const { pump, consumer } = pump_of([
+      route("orders", (text) => void seen.push(text)),
+    ]);
+    const joining = deferred();
+    consumer.joining = joining.promise;
+    const started = pump.start();
+    await until(() => consumer.asked === 1);
+    const stop = pump.stop();
+    joining.resolve();
+    await started;
+    await stop;
+    assert.equal(consumer.streams[0]!.closed, true);
+    consumer.streams[0]!.push(message([], "late"));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(seen, []);
   });
 
   it("stops when the topics cannot be read again", async () => {

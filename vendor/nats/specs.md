@@ -272,7 +272,10 @@ made.
 hand, which are acknowledged, then drains the connection as in section 4, which
 sends the acknowledgements. A consumer that fails or ends by itself (it was
 deleted, or its stream was) stops the adapter, as a subscription does
-(`CHO_NATS_SUBSCRIPTION_FAILED`).
+(`CHO_NATS_SUBSCRIPTION_FAILED`). The adapter asks the client for that
+(`abort_on_missing_resource`): by default the client goes on asking for a
+consumer that is no longer there, and the route would receive nothing, with no
+word of it.
 
 ## 6. Sending
 

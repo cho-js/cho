@@ -81,7 +81,18 @@ const ACCEPTED = new WeakMap<Request, Accepted>();
  * @returns `true` for a request that asks for a WebSocket.
  */
 export function asks_upgrade(req: Request): boolean {
-  return (req.headers.get("upgrade") ?? "")
+  return names_websocket(req.headers.get("upgrade"));
+}
+
+/**
+ * Whether the value of an `Upgrade` header names `websocket`, in any case,
+ * alone or in a list of protocols.
+ *
+ * @param upgrade The value of the header, when the request has one.
+ * @returns `true` for a header that names `websocket`.
+ */
+export function names_websocket(upgrade: string | null | undefined): boolean {
+  return (upgrade ?? "")
     .split(",")
     .some((protocol) => protocol.trim().toLowerCase() === "websocket");
 }

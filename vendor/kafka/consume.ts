@@ -219,8 +219,12 @@ export class Pump {
       this.#settings.log("no topic to subscribe to: nothing is consumed");
       return;
     }
-    this.#stream = await this.#subscribe();
-    this.#reading = this.#read(this.#stream);
+    const stream = await this.#subscribe();
+    if (this.#stopping) {
+      return await this.#drop(stream);
+    }
+    this.#stream = stream;
+    this.#reading = this.#read(stream);
   }
 
   /**
@@ -241,6 +245,19 @@ export class Pump {
       mode: "committed",
       fallbackMode: this.#settings.from,
     });
+  }
+
+  /**
+   * Close a stream that is not read: the pump was stopped while the group
+   * was joined. `stop()` closed the stream before it, and does not know this
+   * one, which would wait for a message for ever.
+   */
+  async #drop(stream: KafkaStreamLike): Promise<void> {
+    try {
+      await stream.close();
+    } catch (error) {
+      this.#settings.log.error("cannot close the stream of messages:", error);
+    }
   }
 
   async #stop(): Promise<void> {
@@ -299,7 +316,11 @@ export class Pump {
         if (this.#stopping) {
           return;
         }
-        this.#stream = stream = await this.#subscribe();
+        const next = await this.#subscribe();
+        if (this.#stopping) {
+          return await this.#drop(next);
+        }
+        this.#stream = stream = next;
       } catch (error) {
         this.#fail(
           kafka_error(

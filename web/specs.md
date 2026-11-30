@@ -1302,11 +1302,25 @@ differs by runtime, so it is not in the handler of the route:
     `Sec-WebSocket-Version: 13`, for another version of the protocol.
   - **A refusal of the route** is written to the connection as an HTTP answer,
     with its status, its headers and its body, and the connection is closed.
+  - **A request that asks for another upgrade** (`Upgrade: h2c`, as
+    `curl --http2` sends) is a request like any other: it has its body, its
+    response is streamed, and `req.signal` is aborted when the client goes away.
+    `serve` tells its server that only a WebSocket is an upgrade
+    (`shouldUpgradeCallback`, which Node.js reads from 24.9). A server that
+    gives every upgrade to the listener (an older Node.js, or a server of your
+    own that was not told) has such a request answered by the listener, on the
+    connection, which is then closed. There, a body with no length
+    (`Transfer-Encoding: chunked`) that Node.js left on the connection is not
+    read: the request is answered `411`.
   - **A close frame is answered** with its code and its reason, then the
     connection ends. A client that does not end its side is cut after 5 seconds,
     and one that goes away with no close frame closes its socket with `1006`.
   - **Text that is not UTF-8** is refused when its message is whole, not at the
     first byte that is wrong.
+  - **A message costs its bytes**, whatever the number of its fragments, and of
+    the pieces its frames arrive in: the payload of a frame is read as it
+    arrives, into one list of bytes, and a fragment keeps nothing of its own. An
+    empty fragment costs nothing.
   - **It passes the Autobahn test suite**: 301 cases, none failed
     (`tools/autobahn/README.md`). On Bun and on Deno the protocol is the
     runtime's.

@@ -21,6 +21,7 @@ import { engine, type EngineType } from "@chojs/core/utils";
 import type {
   IncomingMessage,
   Server as NodeServer,
+  ServerOptions,
   ServerResponse,
 } from "node:http";
 import type { Duplex } from "node:stream";
@@ -28,6 +29,7 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import {
   asks_upgrade,
   GOING_AWAY,
+  names_websocket,
   upgrade_here,
   upgrade_required,
 } from "./socket.ts";
@@ -424,11 +426,17 @@ async function write_response(
   response: Response,
 ): Promise<void> {
   const { STATUS_CODES } = await import("node:http");
-  const body = new Uint8Array(await response.arrayBuffer());
+  const { Readable } = await import("node:stream");
+  const { pipeline } = await import("node:stream/promises");
+  const { body } = response;
   const headers = new Headers(response.headers);
   headers.set("connection", "close");
-  headers.set("content-length", String(body.byteLength));
   headers.delete("transfer-encoding");
+  // A body is streamed. One with no length of its own ends with the
+  // connection, which is closed after it.
+  if (body === null && !headers.has("content-length")) {
+    headers.set("content-length", "0");
+  }
   const text = response.statusText || STATUS_CODES[response.status] ||
     "Unknown";
   const lines = [`HTTP/1.1 ${response.status} ${text}`];
@@ -441,14 +449,149 @@ async function write_response(
     lines.push(`set-cookie: ${cookie}`);
   }
   if (socket.destroyed || !socket.writable) {
+    // The client went away: nobody reads the body.
+    await body?.cancel();
     return;
   }
+  ANSWERED.add(socket);
   socket.write(lines.join("\r\n") + "\r\n\r\n");
-  socket.end(body);
+  if (body === null) {
+    socket.end();
+  } else {
+    // Nothing more is read of the request: what the client still sends is
+    // dropped, and a client that ends its side has gone away. Without this a
+    // stream that writes nothing would never know.
+    socket.once("end", () => socket.destroy());
+    socket.resume();
+    try {
+      // `pipeline` handles a full buffer, ends the connection after the
+      // body, and ends the body when the connection closes before it.
+      await pipeline(Readable.fromWeb(body as NodeReadableStream), socket);
+    } catch (error) {
+      // The client went away before the end of the body: no one to answer.
+      if ((error as { code?: string }).code !== "ERR_STREAM_PREMATURE_CLOSE") {
+        throw error;
+      }
+    }
+  }
   // A client that never ends its side would hold the connection open.
   const cut = setTimeout(() => socket.destroy(), CLOSE_GRACE);
   (cut as { unref?: () => void }).unref?.();
   socket.once("close", () => clearTimeout(cut));
+}
+
+/**
+ * The connections {@link write_response} has started to answer: one of them
+ * cannot be answered again, with a `500`, when the rest of its answer fails.
+ */
+const ANSWERED = new WeakSet<Duplex>();
+
+/**
+ * The body of a request, read from its connection: the bytes that came with
+ * the headers, then the ones of the connection, to the length the request
+ * gave.
+ *
+ * @param socket The connection.
+ * @param head The bytes that came with the request, after its headers.
+ * @param length The length of the body, in bytes: more than none.
+ * @param abort Aborts the request: the client ended before its body did.
+ * @returns The body, as a stream.
+ */
+function body_of(
+  socket: Duplex,
+  head: Uint8Array,
+  length: number,
+  abort: AbortController,
+): ReadableStream<Uint8Array> {
+  let left = length;
+  let first: Uint8Array | undefined = head.byteLength > 0 ? head : undefined;
+  // The connection is written to after the body is read: not destroyed.
+  const chunks = socket.iterator({ destroyOnReturn: false });
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      let chunk = first;
+      first = undefined;
+      if (!chunk) {
+        const next = await chunks.next();
+        if (next.done) {
+          abort.abort();
+          controller.error(abort.signal.reason);
+          return;
+        }
+        chunk = next.value as Uint8Array;
+      }
+      // A copy, in bytes of its own, and nothing after the body.
+      const part = new Uint8Array(chunk.subarray(0, left));
+      left -= part.byteLength;
+      controller.enqueue(part);
+      if (left === 0) {
+        controller.close();
+      }
+    },
+  });
+}
+
+/**
+ * Answer a request that reached the listener of the upgrades and asks for no
+ * WebSocket (`Upgrade: h2c`, say): a request like any other. Node.js has left
+ * the connection to the listener, so the response is written to it, streamed.
+ *
+ * Where the body of the request is depends on the version of Node.js:
+ *
+ * - a recent one reads the body itself, as it does for any request: it is
+ *   the stream of `incoming`. The connection it gives is then one of its
+ *   own, until the body has ended, or `incoming` holds the bytes already;
+ * - an older one leaves the body on the connection: it is read there, to its
+ *   `Content-Length`. A body with no length (`Transfer-Encoding: chunked`)
+ *   is not read: the request is answered `411`.
+ *
+ * @param app The application.
+ * @param incoming The request.
+ * @param socket The connection.
+ * @param head The bytes that came with the request, after its headers.
+ */
+async function answer_plain(
+  app: ServeApp,
+  incoming: IncomingMessage,
+  socket: Duplex,
+  head: Uint8Array,
+): Promise<void> {
+  const { Readable } = await import("node:stream");
+  // Aborted when the connection closes before the response is sent.
+  const abort = new AbortController();
+  socket.once("close", () => {
+    if (!socket.writableFinished) {
+      abort.abort();
+    }
+  });
+  const method = incoming.method ?? "GET";
+  const headers = request_headers(incoming);
+  const init: RequestInit & { duplex?: "half" } = {
+    method,
+    headers,
+    signal: abort.signal,
+  };
+  if (method !== "GET" && method !== "HEAD") {
+    const length = Number(headers.get("content-length") ?? "0");
+    if (socket !== incoming.socket || incoming.readableLength > 0) {
+      // Node.js read the body, or is reading it.
+      init.body = Readable.toWeb(incoming) as unknown as ReadableStream;
+    } else if (headers.has("transfer-encoding")) {
+      return await write_response(
+        socket,
+        new Response("Length Required", { status: 411 }),
+      );
+    } else if (Number.isSafeInteger(length) && length > 0) {
+      init.body = body_of(socket, head, length, abort);
+    }
+    if (init.body) {
+      init.duplex = "half";
+    }
+  }
+  await write_response(
+    socket,
+    await app.handler(new Request(request_url(incoming), init)),
+  );
 }
 
 /**
@@ -581,23 +724,26 @@ function node_listener(
     socket: Duplex,
     head: Uint8Array,
   ): Promise<void> => {
+    // An upgrade to another protocol is a request like any other. The
+    // server of `serve` does not give it to this listener; a server of
+    // Node.js before 24.9, or one that was not told, gives every upgrade.
+    if (!names_websocket(incoming.headers.upgrade)) {
+      return await answer_plain(app, incoming, socket, head);
+    }
     const request = new Request(request_url(incoming), {
       method: incoming.method ?? "GET",
       headers: request_headers(incoming),
     });
-    if (asks_upgrade(request)) {
-      const refusal = check_handshake(request.method, request.headers);
-      if (refusal) {
-        return await write_response(
-          socket,
-          new Response(refusal.message, {
-            status: refusal.status,
-            headers: refusal.headers,
-          }),
-        );
-      }
+    const refusal = check_handshake(request.method, request.headers);
+    if (refusal) {
+      return await write_response(
+        socket,
+        new Response(refusal.message, {
+          status: refusal.status,
+          headers: refusal.headers,
+        }),
+      );
     }
-    // An upgrade to another protocol is a request like any other.
     const accepted = app.upgrade
       ? await app.upgrade(request)
       : await app.handler(request);
@@ -637,6 +783,10 @@ function node_listener(
     socket.on("error", () => {});
     upgrade(incoming, socket, head).catch((error) => {
       console.error(error);
+      if (ANSWERED.has(socket)) {
+        socket.destroy(); // too late for a 500: cut the response
+        return;
+      }
       write_response(
         socket,
         new Response("Internal Server Error", { status: 500 }),
@@ -653,6 +803,13 @@ function node_listener(
  * {@link serve} does this itself. Node.js has no WebSocket server: the
  * listener speaks the protocol (RFC 6455) on the connection, with no
  * extension: messages are not compressed.
+ *
+ * A server of Node.js gives the listener every request that asks for an
+ * upgrade, whatever protocol it names. One that asks for no WebSocket
+ * (`Upgrade: h2c`) is answered by the listener as any request, and its
+ * connection is closed. To have the server answer it itself, tell the server
+ * what an upgrade is (Node.js 24.9):
+ * `createServer({ shouldUpgradeCallback: (req) => /\bwebsocket\b/i.test(req.headers.upgrade ?? "") }, listener)`.
  *
  * @param app The application: its `handler`, and its `upgrade`.
  * @param options The limit of a message.
@@ -1007,7 +1164,20 @@ export async function serve_node(
   /** Whether the server is closing: it waits for its requests in flight. */
   let closing = false;
 
-  const native: NodeServer = createServer((incoming, outgoing) => {
+  // Only a request for a WebSocket is given to the listener of the upgrades.
+  // One that names another protocol (`Upgrade: h2c`) is a request like any
+  // other: Node.js reads its body, and its response is streamed. Node.js
+  // reads the option from 24.9; before it, the listener answers such a
+  // request itself.
+  const options: ServerOptions & {
+    shouldUpgradeCallback?: (incoming: IncomingMessage) => boolean;
+  } = {};
+  if (on_upgrade) {
+    options.shouldUpgradeCallback = (incoming) =>
+      names_websocket(incoming.headers.upgrade);
+  }
+
+  const native: NodeServer = createServer(options, (incoming, outgoing) => {
     // A connection that is kept alive would hold a closing server open once
     // its request has ended.
     outgoing.once("close", () => {

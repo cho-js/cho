@@ -210,6 +210,32 @@ export type FrameEvent =
   /** What the protocol does not allow: the connection fails with the code. */
   | { readonly type: "error"; readonly code: number; readonly reason: string };
 
+/** No bytes. */
+const EMPTY = new Uint8Array(0);
+
+/** The room first made for a message that arrives in pieces, in bytes. */
+const FIRST_ROOM = 1024;
+
+/** A frame whose header was read, while its payload is. */
+type Frame = {
+  /** Its opcode. */
+  readonly opcode: number;
+  /** Whether it is the last frame of its message. */
+  readonly fin: boolean;
+  /** The four bytes its payload is masked with. */
+  readonly mask: Uint8Array;
+  /** The bytes of its payload that are not read yet. */
+  left: number;
+  /** The bytes of its payload that are read: where the mask is. */
+  read: number;
+  /**
+   * The payload, for a frame that is read into bytes of its own: a control
+   * frame, and a message of one frame that came whole. The payload of any
+   * other frame goes to the bytes of the message in progress.
+   */
+  readonly bytes: Uint8Array | undefined;
+};
+
 /**
  * Reads the frames of a client from the bytes of its connection, as they
  * arrive.
@@ -220,11 +246,21 @@ export type FrameEvent =
  */
 export class FrameReader {
   readonly #max: number;
-  /** The bytes that are not read yet. */
-  #buffer: Uint8Array = new Uint8Array(0);
-  /** The fragments of the message in progress. */
-  #parts: Uint8Array[] = [];
-  /** The size of the message in progress. */
+  /**
+   * The bytes that are not read yet: the start of a header that is not whole,
+   * or what follows the frame in progress.
+   */
+  #buffer: Uint8Array = EMPTY;
+  /** The frame whose header was read, and whose payload is being read. */
+  #frame: Frame | undefined;
+  /**
+   * The payload of the message in progress, in one list of bytes that grows
+   * with what arrives: it has more room than bytes. A fragment keeps nothing
+   * of its own, so that a message costs its bytes, whatever the number of its
+   * fragments.
+   */
+  #message: Uint8Array = EMPTY;
+  /** The size of the message in progress: the bytes of {@link #message}. */
   #size = 0;
   /** The opcode of the message in progress: text or binary, `0` for none. */
   #kind = 0;
@@ -273,18 +309,40 @@ export class FrameReader {
   /** Stop reading, with an error. */
   #fail(code: number, reason: string): FrameEvent {
     this.#done = true;
-    this.#buffer = new Uint8Array(0);
-    this.#parts = [];
+    this.#buffer = EMPTY;
+    this.#frame = undefined;
+    this.#message = EMPTY;
     return { type: "error", code, reason };
   }
 
   /**
-   * Read one frame.
+   * Read one frame: its header, then its payload, as far as the bytes go.
    *
    * @returns An event, `null` for a frame that completes nothing (a fragment
    *   of a message), or `undefined` when the frame is not whole yet.
    */
   #next(): FrameEvent | null | undefined {
+    if (!this.#frame) {
+      const failed = this.#header();
+      if (failed) {
+        return failed;
+      }
+      if (!this.#frame) {
+        return undefined;
+      }
+    }
+    return this.#payload(this.#frame);
+  }
+
+  /**
+   * Read the header of a frame, and check it. The payload is not waited for:
+   * it is read as it arrives, so that the bytes of a large frame are not kept
+   * twice.
+   *
+   * @returns The error of a frame the protocol does not allow. Otherwise
+   *   nothing: the frame is in progress, unless its header is not whole yet.
+   */
+  #header(): FrameEvent | undefined {
     const buffer = this.#buffer;
     if (buffer.byteLength < 2) {
       return undefined;
@@ -355,40 +413,76 @@ export class FrameReader {
         return this.#fail(CLOSE.too_big, "The message is too big");
       }
     }
-    if (buffer.byteLength < at + 4 + size) {
+    if (buffer.byteLength < at + 4) {
       return undefined;
     }
-    const mask = buffer.subarray(at, at + 4);
-    // A copy, in bytes of its own: the bytes of the connection are not
-    // changed. (`slice` of a Node.js `Buffer` would give a view of them.)
-    const payload = new Uint8Array(size);
-    for (let i = 0; i < size; i++) {
-      payload[i] = buffer[at + 4 + i]! ^ mask[i & 3]!;
-    }
-    this.#buffer = buffer.subarray(at + 4 + size);
+    // A control frame, and a whole message that is all here, are read into
+    // bytes of their own; anything else into the bytes of the message.
+    const alone = control ||
+      (fin && opcode !== OPCODE.continuation &&
+        buffer.byteLength >= at + 4 + size);
+    this.#frame = {
+      opcode,
+      fin,
+      // A copy: the bytes of the connection change.
+      mask: buffer.slice(at, at + 4),
+      left: size,
+      read: 0,
+      bytes: alone ? new Uint8Array(size) : undefined,
+    };
+    this.#buffer = buffer.subarray(at + 4);
+    return undefined;
+  }
 
+  /**
+   * Read the payload of the frame in progress, as far as the bytes go, and
+   * end the frame when it is whole.
+   *
+   * @param frame The frame in progress.
+   * @returns As {@link #next}.
+   */
+  #payload(frame: Frame): FrameEvent | null | undefined {
+    const buffer = this.#buffer;
+    const take = Math.min(frame.left, buffer.byteLength);
+    // Unmasked into bytes of ours: the bytes of the connection are not
+    // changed.
+    const target = frame.bytes ?? this.#room(take);
+    const at = frame.bytes ? frame.read : this.#size;
+    const { mask, read } = frame;
+    for (let i = 0; i < take; i++) {
+      target[at + i] = buffer[i]! ^ mask[(read + i) & 3]!;
+    }
+    frame.read += take;
+    frame.left -= take;
+    if (!frame.bytes) {
+      this.#size += take;
+    }
+    this.#buffer = buffer.subarray(take);
+    if (frame.left > 0) {
+      return undefined;
+    }
+    this.#frame = undefined;
+
+    const { opcode } = frame;
     if (opcode === OPCODE.ping) {
-      return { type: "ping", data: payload };
+      return { type: "ping", data: frame.bytes! };
     }
     if (opcode === OPCODE.pong) {
       return { type: "pong" };
     }
     if (opcode === OPCODE.close) {
-      return this.#close(payload);
+      return this.#close(frame.bytes!);
     }
     if (opcode !== OPCODE.continuation) {
       this.#kind = opcode;
     }
-    this.#parts.push(payload);
-    this.#size += size;
-    if (!fin) {
+    if (!frame.fin) {
       return null;
     }
-    const whole = this.#parts.length === 1
-      ? payload
-      : join(this.#parts, this.#size);
+    // A copy of its exact size: the room that is left is not given away.
+    const whole = frame.bytes ?? this.#message.slice(0, this.#size);
     const text = this.#kind === OPCODE.text;
-    this.#parts = [];
+    this.#message = EMPTY;
     this.#size = 0;
     this.#kind = 0;
     if (!text) {
@@ -398,6 +492,32 @@ export class FrameReader {
     return data === undefined
       ? this.#fail(CLOSE.invalid_data, "A text message is not UTF-8")
       : { type: "message", data };
+  }
+
+  /**
+   * Make room in the bytes of the message in progress.
+   *
+   * The room doubles when it is short, so a message is copied a number of
+   * times that does not depend on how many frames or chunks it arrives in. It
+   * grows with the bytes that arrived, not with the length a frame declares.
+   *
+   * @param more The bytes to add: with the ones of the message, no more than
+   *   the limit, which the header of each frame was checked against.
+   * @returns The bytes of the message, with room for `more` after its size.
+   */
+  #room(more: number): Uint8Array {
+    const needed = this.#size + more;
+    if (this.#message.byteLength < needed) {
+      const grown = new Uint8Array(
+        Math.min(
+          this.#max,
+          Math.max(needed, this.#message.byteLength * 2, FIRST_ROOM),
+        ),
+      );
+      grown.set(this.#message.subarray(0, this.#size));
+      this.#message = grown;
+    }
+    return this.#message;
   }
 
   /** Read the payload of a close frame. */
@@ -426,17 +546,6 @@ export class FrameReader {
     this.#done = true;
     return { type: "close", code, reason };
   }
-}
-
-/** One list of bytes of several. */
-function join(parts: readonly Uint8Array[], size: number): Uint8Array {
-  const whole = new Uint8Array(size);
-  let at = 0;
-  for (const part of parts) {
-    whole.set(part, at);
-    at += part.byteLength;
-  }
-  return whole;
 }
 
 /** The text of UTF-8 bytes, or `undefined` when they are not UTF-8. */
