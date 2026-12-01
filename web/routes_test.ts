@@ -20,6 +20,7 @@ import {
   Module,
   Options,
   Post,
+  Sse,
 } from "./decorators.ts";
 import { TestLinker } from "./testing.ts";
 import type { ChoWebMiddlewareFn } from "./types.ts";
@@ -251,6 +252,49 @@ describe("routes, HEAD and OPTIONS", () => {
     const failed = await send(app, "/boom", "HEAD");
     assert.equal(failed.status, 500);
     assert.equal(await failed.text(), "");
+  });
+
+  it("cancels the body a HEAD response is sent without", async () => {
+    const ended: string[] = [];
+    /** A body with no end, which says when it is cancelled. */
+    const endless = (name: string) =>
+      new ReadableStream({ cancel: () => void ended.push(name) });
+    class Files {
+      head() {
+        return new Response(endless("@Head"), { headers: { "x-kind": "h" } });
+      }
+      get() {
+        return endless("@Get");
+      }
+      events() {
+        return {
+          [Symbol.asyncIterator]: () => ({
+            next: () => new Promise<IteratorResult<string>>(() => {}),
+            return() {
+              ended.push("@Sse");
+              return Promise.resolve({ done: true, value: undefined });
+            },
+          }),
+        };
+      }
+    }
+    legacy(Head("head"), Files, "head");
+    legacy(Get("get"), Files, "get");
+    legacy(loose(Sse("events")), Files, "events");
+    Controller()(Files);
+    // the router of the package answers HEAD with a GET route
+    const app = await ChoWeb.create(feature([Files]));
+    for (const path of ["/head", "/get", "/events"]) {
+      const response = await send(app, path, "HEAD");
+      assert.deepEqual([response.status, response.body], [200, null], path);
+    }
+    assert.equal(
+      (await send(app, "/head", "HEAD")).headers.get("x-kind"),
+      "h",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(ended, ["@Head", "@Get", "@Sse", "@Head"]);
+    await app.close();
   });
 });
 

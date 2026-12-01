@@ -67,3 +67,26 @@ export function to_response(value: unknown): Response {
   }
   return Response.json(value);
 }
+
+/**
+ * A response without its body, for a `HEAD` request: the status and the
+ * headers are kept.
+ *
+ * The body is cancelled, since nobody will read it: what produces it (a
+ * stream, the iteration of an `@Sse` handler) is told to stop, as when a
+ * client goes away.
+ *
+ * @param response The response of a handler.
+ * @returns The response itself when it has no body, a copy without it
+ *   otherwise.
+ */
+export function without_body(response: Response): Response {
+  const { body } = response;
+  if (body === null) {
+    return response;
+  }
+  const bodiless = new Response(null, response);
+  // A body that is locked cannot be cancelled: whoever reads it ends it.
+  body.cancel().catch(() => {});
+  return bodiless;
+}

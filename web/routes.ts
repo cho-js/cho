@@ -17,7 +17,7 @@ import { type ChoWebContext, create_context } from "./context.ts";
 import type { AppRef, ErrorHandlerRef } from "./graph.ts";
 import { isHttpError } from "./http-error.ts";
 import type { Route } from "./linker.ts";
-import { to_response } from "./response.ts";
+import { to_response, without_body } from "./response.ts";
 import { accept_upgrade, asks_upgrade, upgrade_required } from "./socket.ts";
 import { is_async_iterable, sse_response } from "./sse.ts";
 
@@ -94,8 +94,7 @@ export function make_route(
 ): Route {
   // A HEAD response has no body, whatever produced it.
   const finish = method === "HEAD"
-    ? (response: Response) =>
-      response.body === null ? response : new Response(null, response)
+    ? without_body
     : (response: Response) => response;
   return {
     method,

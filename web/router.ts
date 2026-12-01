@@ -14,6 +14,7 @@ import { describe } from "@chojs/core/utils";
 import { compose, type Endpoint } from "./compose.ts";
 import { type ChoWebContext, create_context } from "./context.ts";
 import type { Linked, Linker, Route } from "./linker.ts";
+import { without_body } from "./response.ts";
 import type { ChoWebMiddlewareFn } from "./types.ts";
 
 /** The options of a {@link ChoLinker}. */
@@ -272,7 +273,7 @@ export class ChoRouter {
   #failed(req: Request, error: unknown): Response {
     if (isHttpError(error)) {
       const response = error.toResponse();
-      return req.method === "HEAD" ? new Response(null, response) : response;
+      return req.method === "HEAD" ? without_body(response) : response;
     }
     console.error(error);
     return new Response("Internal Server Error", { status: 500 });
@@ -300,9 +301,7 @@ export class ChoRouter {
         undefined,
         state,
       );
-      return found.head_from_get && response.body !== null
-        ? new Response(null, response)
-        : response;
+      return found.head_from_get ? without_body(response) : response;
     } catch (error) {
       return this.#failed(req, error);
     }

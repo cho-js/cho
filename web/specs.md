@@ -177,7 +177,8 @@ context. Code that uses `native` only runs on that adapter.
 - The response of a `@Head` handler is sent **without its body**: only its
   status and headers. Without a `@Head` handler, what a `HEAD` request gets is
   up to the adapter (the three adapters answer it from the `@Get` handler,
-  without the body).
+  without the body). A body that is not sent is cancelled, so that what produces
+  it stops.
 - A handler runs on its controller instance, so `this` works. Controllers are
   created once, with their dependencies, when the application is created.
 
@@ -671,7 +672,7 @@ like any other (section 5).
 - An event is read from the iteration when the connection can take it: a slow
   client slows the handler down, and nothing piles up in memory.
 - A `HEAD` request to a `GET` stream gets the headers, and the events are never
-  read.
+  read: the iteration is ended at once, as when a client goes away.
 - An open stream is a request in flight: a server that waits for the requests in
   flight before it closes waits for it, for ever when the stream has no end.
   Give `serve` a `closeTimeout` (section 6): the streams that are still open
