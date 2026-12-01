@@ -295,6 +295,17 @@ An error of the rest of the chain rejects `next()`.
 An `HTTPException` is a response, and not a failure: the adapter MUST NOT give
 it to an error handler.
 
+**An answer before `next()`.** A middleware of the Hono application
+(`hono.use(cors())`) sets its headers on the context before the route runs, and
+Hono adds them to the response of the route. When the Hono middleware answers
+before it called `next()`, with a `Response` or with an `HTTPException`, the
+adapter MUST add them to that answer too, as Hono does for an answer of its own
+chain: a `401` of `fromHono(bearerAuth())` behind `hono.use(cors())` has the
+CORS headers, without which a browser cannot read it. A header of the context
+replaces the same header of a returned `Response`; a header of an
+`HTTPException` replaces the same header of the context. `Content-Type` is the
+answer's.
+
 ### 8.4 Giving the Context Back
 
 When the Hono middleware is done, whatever its outcome, the adapter MUST give

@@ -267,7 +267,10 @@ function hono_context(ctx: ChoWebContext): Context {
  *   read and change;
  * - a `Response` it returns answers the request;
  * - an `HTTPException` it throws is answered with the exception's response,
- *   as Hono does. Any other error goes to the CHO error handlers.
+ *   as Hono does. Any other error goes to the CHO error handlers;
+ * - when it answers before `next()`, in either way, the answer has the
+ *   headers that a middleware of the Hono application set on the context
+ *   before (`hono.use(cors())`), as an answer of Hono's own chain has.
  *
  * It only works for an application created with a {@link HonoLinker}: on
  * another adapter the middleware throws.
@@ -307,6 +310,13 @@ export function fromHono(middleware: MiddlewareHandler): ChoWebMiddlewareFn {
         c.res = await next();
       });
       if (result instanceof Response) {
+        // Answered before `next()`: the headers that were set on the context
+        // before, by a middleware of the Hono application (`hono.use(cors())`),
+        // are merged by Hono's setter, as when Hono's own chain is answered.
+        if (!c.finalized) {
+          c.res = result;
+          return c.res;
+        }
         return result;
       }
       // Nothing returned: the response is the context's, when it has one
@@ -317,7 +327,10 @@ export function fromHono(middleware: MiddlewareHandler): ChoWebMiddlewareFn {
       const get_response = (error as { getResponse?: unknown } | null)
         ?.getResponse;
       if (typeof get_response === "function") {
-        return get_response.call(error) as Response;
+        const response = get_response.call(error) as Response;
+        // Thrown before `next()`: answered with the headers of the context,
+        // as Hono's own error handler does.
+        return c.finalized ? response : c.newResponse(response.body, response);
       }
       throw error;
     } finally {
