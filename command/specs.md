@@ -464,7 +464,9 @@ while it ran the command (section 7).
 - If the handler fails (it throws, or the class cannot be created), `run()`
   prints the original error and resolves to `2`.
 - Without a handler at any level, `run()` prints `Error: <message>` to stderr
-  and resolves to `1`.
+  and resolves to `1`. An error that has a `cause` is followed by a line
+  `Caused by: <message>` for each cause, five at most: it is where an instance
+  that could not be created says why (`Failed to create X in module M`).
 
 ```ts
 const app = ChoCommand.create(App, {
