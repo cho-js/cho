@@ -365,16 +365,32 @@ export class ChoWeb<T = unknown> {
           new Response("Service Unavailable", { status: 503 }),
         )
         : (linked.handler as Fetch).call(linked, req, ...rest);
+    // The upgrade a route accepted. When the application closed while the
+    // route ran, there is none: the request is answered `503`.
+    const take = (req: Request, response: Response) => {
+      const upgrade = take_upgrade(
+        req,
+        response,
+        this.#sockets,
+        () => this.#closed,
+      );
+      return upgrade && this.#closed
+        ? new Response("Service Unavailable", { status: 503 })
+        : upgrade;
+    };
     this.handler = async (req: Request, ...rest: unknown[]) => {
       const response = await answer(req, rest);
       // A route that accepted an upgrade answered 426: the upgrade is done
       // here where the runtime lets a `Response` carry it.
-      const upgrade = take_upgrade(req, response, this.#sockets);
+      const upgrade = take(req, response);
+      if (upgrade instanceof Response) {
+        return upgrade;
+      }
       return (upgrade && upgrade_here(req, upgrade)) ?? response;
     };
     this.upgrade = async (req: Request, ...rest: unknown[]) => {
       const response = await answer(req, rest);
-      return take_upgrade(req, response, this.#sockets) ?? response;
+      return take(req, response) ?? response;
     };
   }
 

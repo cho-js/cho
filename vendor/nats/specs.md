@@ -182,25 +182,25 @@ connection, so its tests need no server.
 
 ### 5.1 Decisions
 
-| #  | Question                                       | → Chosen                                                                              | Alternative                                                         |
-| -- | ---------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| 26 | Where JetStream is                             | an option of `NatsLinker`: one application has both kinds of routes                   | another linker, and so another application                          |
-| 27 | Who makes the JetStream client                 | the application: the `client` option, as `connect` for the connection                 | the adapter, which would import `@nats-io/jetstream` at runtime     |
-| 28 | Which routes are of a stream                   | the ones whose subject a named stream holds; the server says                          | every route that some stream holds, with no option                  |
-| 29 | A stream that does not exist                   | `start()` rejects: the adapter creates no stream                                      | a core subscription in its place, which is "at most once", silently |
-| 30 | Who makes the consumer                         | the adapter: one durable consumer for each route, named after the queue and the topic | the operator, before the application starts                         |
-| 31 | A handled message                              | `ack`                                                                                 | acknowledged by the client before the handler                       |
-| 32 | A failed message                               | `nak`, delivered again by the server after `retryDelay`, `retries` times              | tried again by the adapter, in place, with a timer of its own       |
-| 33 | Who counts the deliveries                      | the adapter, from the count of the message; the consumer has no limit                 | `max_deliver` of the consumer, which stops with nothing done        |
-| 34 | A dead message                                 | published to `deadLetter` with its headers, then `term`                               | acknowledged and logged                                             |
-| 35 | The same, with no `deadLetter`                 | `term`, and logged: it stays in the stream, and the consumer goes on                  | the adapter stops, as Kafka's, which cannot refuse one message      |
-| 36 | A dead letter that cannot be sent              | logged; the message is delivered again after `retryDelay`, and tried again            | the adapter stops; or the message is ended, and lost                |
-| 37 | A message that is not valid                    | dead at once: no retry                                                                | retried as any failed message                                       |
-| 38 | What a handler returns                         | dropped; the debug log says so once for a handler                                     | published somewhere                                                 |
-| 39 | What `ctx.native` is                           | `{ message, attempt }`: the `JsMsg` of the client, and the number of the delivery     | the message alone                                                   |
-| 40 | How many messages run at once                  | `concurrency` for each route: also its `max_ack_pending`                              | a limit of the client alone                                         |
-| 41 | A message received and not handled at `stop()` | left unacknowledged: delivered again                                                  | handled before the application closes                               |
-| 42 | A slow handler                                 | has `ackWait`; the adapter does not extend it                                         | the adapter tells the server that it still works                    |
+| #  | Question                                       | → Chosen                                                                              | Alternative                                                          |
+| -- | ---------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 26 | Where JetStream is                             | an option of `NatsLinker`: one application has both kinds of routes                   | another linker, and so another application                           |
+| 27 | Who makes the JetStream client                 | the application: the `client` option, as `connect` for the connection                 | the adapter, which would import `@nats-io/jetstream` at runtime      |
+| 28 | Which routes are of a stream                   | the ones whose subject a named stream holds; the server says                          | every route that some stream holds, with no option                   |
+| 29 | A stream that does not exist                   | `start()` rejects: the adapter creates no stream                                      | a core subscription in its place, which is "at most once", silently  |
+| 30 | Who makes the consumer                         | the adapter: one durable consumer for each route, named after the queue and the topic | the operator, before the application starts                          |
+| 31 | A handled message                              | `ack`                                                                                 | acknowledged by the client before the handler                        |
+| 32 | A failed message                               | `nak`, delivered again by the server after `retryDelay`, `retries` times              | tried again by the adapter, in place, with a timer of its own        |
+| 33 | Who counts the deliveries                      | the adapter, from the count of the message; the consumer has no limit                 | `max_deliver` of the consumer, which stops with nothing done         |
+| 34 | A dead message                                 | published to `deadLetter` with its headers, then `term`                               | acknowledged and logged                                              |
+| 35 | The same, with no `deadLetter`                 | `term`, and logged: it stays in the stream, and the consumer goes on                  | the adapter stops, as Kafka's, which cannot refuse one message       |
+| 36 | A dead letter that cannot be sent              | logged; the message is delivered again after `retryDelay`, and tried again            | the adapter stops; or the message is ended, and lost                 |
+| 37 | A message that is not valid                    | dead at once: no retry                                                                | retried as any failed message                                        |
+| 38 | What a handler returns                         | dropped; the debug log says so once for a handler                                     | published somewhere                                                  |
+| 39 | What `ctx.native` is                           | `{ message, attempt }`: the `JsMsg` of the client, and the number of the delivery     | the message alone                                                    |
+| 40 | How many messages run at once                  | `concurrency` for each route: also its `max_ack_pending`                              | a limit of the client alone                                          |
+| 41 | A message received and not handled at `stop()` | given back (`nak`, no delay): delivered again at once                                 | handled before the application closes; or left to wait for `ackWait` |
+| 42 | A slow handler                                 | has `ackWait`; the adapter does not extend it                                         | the adapter tells the server that it still works                     |
 
 Notes:
 
@@ -225,10 +225,17 @@ Notes:
   meanwhile, and the order is not kept. Both are tested against a server.
 - **36.** The dead-letter subject must be a subject of a stream: the adapter
   publishes to it with the JetStream client, which waits until a stream has the
-  message. Until it can, the message is neither ended nor lost.
+  message. Until it can, the message is neither ended nor lost. At the start,
+  the adapter asks the server which stream holds the dead-letter subject of each
+  route of a stream, and logs an error when there is none: the application
+  starts all the same.
 - **41.** This is the other way round from a core subscription (section 4),
   where what was received is handled before the connection closes: a message of
-  a stream is kept by the server, so nothing is lost by leaving it.
+  a stream is kept by the server, so nothing is lost by leaving it. It is given
+  back, not only left: a message that is left waits for the whole `ackWait`
+  before it is delivered again, and holds a place of `max_ack_pending`
+  meanwhile, so the other instances of a rolling restart would wait for it. The
+  delivery that was given back counts as an attempt.
 
 ### 5.2 A message of a stream, step by step
 
@@ -248,7 +255,11 @@ Notes:
    - Without: `term`, and the error is logged.
    - When the dead letter cannot be published: the error is logged
      (`CHO_NATS_DEAD_LETTER_FAILED`), and the message is delivered again after
-     `retryDelay`.
+     `retryDelay`. That delivery only publishes the dead letter, with the error
+     and the attempts of the last time the handler ran: the handler is not
+     called again. The adapter remembers such a message in memory, the last 1000
+     of them: another instance, or this one after a restart, calls the handler
+     once more.
 
 A message whose handler is still running after `ackWait` is delivered again, to
 this instance or another: a handler should be safe to run twice for the same

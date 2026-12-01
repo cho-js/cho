@@ -41,6 +41,11 @@ class FakeStream implements KafkaStreamLike {
     this.#wake?.();
   }
 
+  /** How many of the items that were given the pump has not read yet. */
+  get left(): number {
+    return this.#queue.length;
+  }
+
   close() {
     this.closed = true;
     this.push(null);
@@ -675,6 +680,99 @@ describe("Pump", () => {
     assert.deepEqual(seen, ["1a", "0a", "0b"]);
     assert.deepEqual(commits, ["orders/1@0", "orders/0@0", "orders/0@1"]);
     assert.ok(most <= 3);
+    await pump.stop();
+  });
+
+  it("counts partitions, not messages: one that waits behind another of its partition takes no place", async () => {
+    const commits: Commits = [];
+    const seen: string[] = [];
+    let running = 0;
+    let most = 0;
+    const gate = deferred();
+    const { pump, consumer } = pump_of(
+      [route("orders", async (text) => {
+        most = Math.max(most, ++running);
+        await (text === "0a" ? gate.promise : Promise.resolve());
+        running--;
+        seen.push(text);
+      })],
+      { concurrency: 2 },
+    );
+    await pump.start();
+    // as a fetch gives them: the messages of a partition together
+    consumer.stream.push(
+      message(commits, "0a", { partition: 0, offset: 0 }),
+      message(commits, "0b", { partition: 0, offset: 1 }),
+      message(commits, "0c", { partition: 0, offset: 2 }),
+      message(commits, "1a", { partition: 1, offset: 0 }),
+      message(commits, "1b", { partition: 1, offset: 1 }),
+      message(commits, "2a", { partition: 2, offset: 0 }),
+    );
+    // partition 1 runs next to partition 0, then partition 2 does
+    await until(() => seen.length === 3);
+    assert.deepEqual(seen, ["1a", "1b", "2a"]);
+    gate.resolve();
+    await until(() => commits.length === 6);
+    assert.deepEqual(seen, ["1a", "1b", "2a", "0a", "0b", "0c"]);
+    assert.equal(most, 2);
+    await pump.stop();
+  });
+
+  it("reads a partition ahead no further than 1024 messages", async () => {
+    const commits: Commits = [];
+    const gate = deferred();
+    const { pump, consumer } = pump_of(
+      [route("orders", () => gate.promise)],
+      { concurrency: 2 },
+    );
+    await pump.start();
+    const stream = consumer.stream;
+    stream.push(
+      ...Array.from(
+        { length: 1500 },
+        (_, i) => message(commits, String(i), { partition: 0, offset: i }),
+      ),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(stream.left, 1500 - 1024);
+    gate.resolve();
+    await until(() => commits.length === 1500);
+    assert.equal(commits.at(-1), "orders/0@1499");
+    await pump.stop();
+  });
+
+  it("leaves to Kafka the messages that wait when their stream ends", async () => {
+    const commits: Commits = [];
+    const seen: string[] = [];
+    const gate = deferred();
+    const { pump, consumer, fatal } = pump_of(
+      [route("orders", async (text) => {
+        await (text === "0a" ? gate.promise : Promise.resolve());
+        seen.push(text);
+      })],
+      { concurrency: 2 },
+    );
+    consumer.streams = [new FakeStream(), new FakeStream()];
+    await pump.start();
+    consumer.streams[0]!.push(
+      message(commits, "0a", { partition: 0, offset: 0 }),
+      message(commits, "0b", { partition: 0, offset: 1 }),
+      message(commits, "0c", { partition: 0, offset: 2 }),
+      new Error("rebalance"),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    gate.resolve();
+    // the one that ran is committed, and the group is joined again
+    await until(() => consumer.consumed.length === 2);
+    assert.deepEqual([seen, commits], [["0a"], ["orders/0@0"]]);
+    // Kafka gives what was not committed again
+    consumer.streams[1]!.push(
+      message(commits, "0b", { partition: 0, offset: 1 }),
+      message(commits, "0c", { partition: 0, offset: 2 }),
+    );
+    await until(() => commits.length === 3);
+    assert.deepEqual(seen, ["0a", "0b", "0c"]);
+    assert.deepEqual(fatal, []);
     await pump.stop();
   });
 

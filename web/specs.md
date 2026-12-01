@@ -177,7 +177,8 @@ context. Code that uses `native` only runs on that adapter.
 - The response of a `@Head` handler is sent **without its body**: only its
   status and headers. Without a `@Head` handler, what a `HEAD` request gets is
   up to the adapter (the three adapters answer it from the `@Get` handler,
-  without the body).
+  without the body). A body that is not sent is cancelled, so that what produces
+  it stops.
 - A handler runs on its controller instance, so `this` works. Controllers are
   created once, with their dependencies, when the application is created.
 
@@ -671,7 +672,7 @@ like any other (section 5).
 - An event is read from the iteration when the connection can take it: a slow
   client slows the handler down, and nothing piles up in memory.
 - A `HEAD` request to a `GET` stream gets the headers, and the events are never
-  read.
+  read: the iteration is ended at once, as when a client goes away.
 - An open stream is a request in flight: a server that waits for the requests in
   flight before it closes waits for it, for ever when the stream has no end.
   Give `serve` a `closeTimeout` (section 6): the streams that are still open
@@ -1254,6 +1255,13 @@ connection to a WebSocket.
 | `closeTimeout` | none                  | how long closing waits for the requests in flight, in milliseconds |
 | `maxPayload`   | 1 MiB                 | the bytes a message of a WebSocket can hold                        |
 
+**The URL of a request on Node.js.** The bridge makes the URL of the `Request`
+of the `Host` header and the path of the request. A `Host` header that is not a
+host with an optional port (RFC 9110, section 7.2), such as `localhost/admin?`,
+is not made part of the URL: the request is answered `400`, and the application
+does not see it. This holds for a request that asks for an upgrade too. A
+request with no `Host`, or an empty one, is given `localhost`.
+
 **Who upgrades a connection.** A route marked with `@Ws` (section 3.5) accepts
 or refuses; the code that holds the connection upgrades it. What that code needs
 differs by runtime, so it is not in the handler of the route:
@@ -1347,7 +1355,9 @@ differs by runtime, so it is not in the handler of the route:
   timeout also applies when the `signal` closes the server.
 - `close()` first closes the sockets the server upgraded, with the code `1001`:
   their `@WsClose` methods run. A client that does not end its side is cut after
-  `closeTimeout`, and on Node.js after 5 seconds at most.
+  `closeTimeout`, and on Node.js after 5 seconds at most. A socket whose route
+  was still running then, and accepts afterwards, is closed with `1001` as soon
+  as it is open.
 - On Deno, a request that arrives while a server with a `closeTimeout` is
   closing is answered `503`: `Deno.serve` cannot both wait for its requests and
   then cut them, so the requests in flight are counted by `serve`, which keeps
@@ -1367,13 +1377,16 @@ differs by runtime, so it is not in the handler of the route:
 - On Deno it needs `--allow-net`.
 
 **Closing.** `app.close()` closes the open sockets of the application with the
-code `1001`, waits for their `@WsClose` methods, and then disposes the
+code `1001`, waits for their `@WsClose` methods, and for those of a socket that
+was closed a moment before and whose method has not ended, and then disposes the
 application's instances, in reverse creation order: every provider, controller
 or module with a `[Symbol.asyncDispose]()` or `[Symbol.dispose]()` method
 (`core/specs.md`, section 2.7). `@chojs/web` does not run the server, so it
 never closes on its own: stop the server first, then close. A request that still
 reaches `app.handler` after `close()` is answered `503 Service Unavailable`, and
-runs no route.
+runs no route. A request for a socket whose route was running when `close()` was
+called is answered `503` too, and opens no socket; a connection that is upgraded
+after `close()` is closed with `1001`, and runs no method.
 
 ```ts
 const server = await serve(app, { closeTimeout: 10_000 });

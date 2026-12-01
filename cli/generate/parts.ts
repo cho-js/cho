@@ -31,6 +31,21 @@ const PATTERN = /^[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*$/;
 const LENGTH = 64;
 
 /**
+ * The names the files of a part import from the framework: a class of one
+ * of these names would be declared twice in its file, which does not
+ * compile. `parts_test.ts` checks that every import of a template is here.
+ */
+export const TAKEN: readonly string[] = [
+  "Action",
+  "Controller",
+  "Get",
+  "Help",
+  "Injectable",
+  "Module",
+  "Subscribe",
+];
+
+/**
  * What is wrong with the name of a part.
  *
  * @param name The name.
@@ -47,6 +62,11 @@ export function part_mistake(name: string): string | undefined {
   }
   if (name.length > LENGTH) {
     return `${LENGTH} characters at most`;
+  }
+  const of_class = class_name(name);
+  if (TAKEN.includes(of_class)) {
+    return `The class would be ${of_class}, a name its file imports from ` +
+      `the framework: another name, such as users${of_class}`;
   }
   return undefined;
 }

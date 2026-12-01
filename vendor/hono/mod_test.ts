@@ -218,6 +218,32 @@ describe("HonoLinked.mount", () => {
     );
   });
 
+  it("cancels the body of a GET route that answers a HEAD request", async () => {
+    let cancelled = 0;
+    const linked = new HonoLinker().link([{
+      ...echo("GET", "/stream"),
+      handle: () =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream({ cancel: () => void cancelled++ }),
+            { headers: { "x-route": "stream" } },
+          ),
+        ),
+    }]);
+    const head = await send(linked, "/stream", "HEAD");
+    assert.deepEqual(
+      [head.status, head.headers.get("x-route"), head.body],
+      [200, "stream", null],
+    );
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(cancelled, 1);
+    // a GET request has its body
+    const get = await send(linked, "/stream");
+    assert.notEqual(get.body, null);
+    await get.body?.cancel();
+    assert.equal(cancelled, 2);
+  });
+
   it("runs a mounted HEAD route, though the GET route of its path came first", async () => {
     const linked = new HonoLinker().link([
       named("GET", "/x", "get x"),
@@ -495,6 +521,53 @@ describe("fromHono", () => {
       "https://example.com",
     );
     assert.equal(response.headers.get("x-frame-options"), "SAMEORIGIN");
+  });
+
+  it("keeps the headers of a middleware of the Hono application, when a Hono middleware answers before the handler", async () => {
+    // CORS for the whole application, and a route that needs a password: a
+    // browser reads the 401 only when it has the CORS headers.
+    const answers = async (middleware: MiddlewareHandler) => {
+      let called = 0;
+      const hono = new Hono();
+      hono.use(cors({ origin: "https://example.com", credentials: true }));
+      const app = await create(
+        controller(() => void called++, fromHono(middleware)),
+        hono,
+      );
+      const response = await get(app, {
+        headers: { origin: "https://example.com" },
+      });
+      return [
+        response.status,
+        response.headers.get("access-control-allow-origin"),
+        response.headers.get("access-control-allow-credentials"),
+        response.headers.get("www-authenticate") ??
+          response.headers.get("x-own"),
+        await response.text(),
+        called,
+      ];
+    };
+    // an HTTPException
+    assert.deepEqual(
+      await answers(basicAuth({ username: "ada", password: "secret" })),
+      [
+        401,
+        "https://example.com",
+        "true",
+        'Basic realm="Secure Area"',
+        "Unauthorized",
+        0,
+      ],
+    );
+    // a Response
+    assert.deepEqual(
+      await answers(() =>
+        Promise.resolve(
+          new Response("no", { status: 403, headers: { "x-own": "kept" } }),
+        )
+      ),
+      [403, "https://example.com", "true", "kept", "no", 0],
+    );
   });
 
   it("lets a Hono middleware answer by itself", async () => {

@@ -153,7 +153,8 @@ the paths, and the routes that were mounted before are listed.
 
 > **It is for development.** The page shows the structure of the application to
 > whoever can reach the route. Do not mount it in production, or give it an
-> authentication with `middlewares`.
+> authentication with `middlewares`. Mounted with no middleware where `NODE_ENV`
+> is `production`, `devRoutes` says so on `console.error`.
 
 ## The graph, as text
 

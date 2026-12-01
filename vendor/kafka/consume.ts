@@ -160,6 +160,14 @@ function where(message: KafkaMessage): string {
 }
 
 /**
+ * How many messages are in hand at most, with those that wait behind
+ * another of their partition. A fetch of Kafka gives the messages of a
+ * partition together: the pump reads this far ahead to find the next
+ * partition, when `concurrency` lets it run more than one.
+ */
+const IN_HAND_MAX = 1024;
+
+/**
  * Reads the messages of Kafka and gives them to the routes.
  *
  * - The messages of one partition are handled one at a time, in order. Those
@@ -182,10 +190,21 @@ export class Pump {
 
   /** Aborted when the pump stops: it ends the waits between retries. */
   readonly #abort = new AbortController();
-  /** The messages in hand. */
+  /**
+   * The messages in hand: the one that runs of each partition, and those
+   * that wait behind it.
+   */
   readonly #active = new Set<Promise<void>>();
-  /** The last message in hand of each partition: the next one waits for it. */
+  /**
+   * The last message in hand of each partition: the next one waits for it.
+   * Its size is the number of partitions that have a message running.
+   */
   readonly #lanes = new Map<string, Promise<void>>();
+  /**
+   * The number of the stream that is read. A message that still waits when
+   * its stream has ended is not handled: Kafka delivers it again.
+   */
+  #generation = 0;
   /** The routes whose reply was dropped, and said so. */
   readonly #replied = new WeakSet<Route>();
   #stream: KafkaStreamLike | undefined;
@@ -294,7 +313,16 @@ export class Pump {
             break;
           }
           this.#take(message);
-          if (this.#active.size >= this.#settings.concurrency) {
+          // A place is a partition: a message that waits behind another of
+          // its partition takes none, so the next partition of the stream
+          // can start. What waits is counted too, so that a slow partition
+          // does not have the whole topic read into memory.
+          while (
+            !this.#stopping &&
+            (this.#lanes.size >= this.#settings.concurrency ||
+              this.#active.size >=
+                Math.max(IN_HAND_MAX, this.#settings.concurrency))
+          ) {
             await Promise.race(this.#active);
           }
         }
@@ -305,8 +333,9 @@ export class Pump {
           log.error("the stream of messages failed:", error);
         }
       }
-      // What is in hand finishes before the group is joined again: the
-      // partitions may not be ours any more.
+      // What runs finishes before the group is joined again: the partitions
+      // may not be ours any more. What only waits is left to Kafka.
+      this.#generation++;
       await Promise.all(this.#active);
       if (this.#stopping) {
         return;
@@ -339,8 +368,12 @@ export class Pump {
   /** Put a message in hand, after the one of its partition. */
   #take(message: KafkaMessage): void {
     const lane = `${message.topic}/${message.partition}`;
+    const generation = this.#generation;
     const done = (this.#lanes.get(lane) ?? Promise.resolve())
-      .then(() => this.#handle(message))
+      .then(() =>
+        // Not committed when its stream has ended: delivered again.
+        generation === this.#generation ? this.#handle(message) : undefined
+      )
       .catch((error) => this.#fail(error))
       .then(() => {
         this.#active.delete(done);

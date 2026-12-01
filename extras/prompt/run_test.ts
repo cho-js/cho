@@ -9,7 +9,8 @@ import { describe, it } from "node:test";
 import { isChoError } from "@chojs/core";
 import { createPrompts } from "./prompts.ts";
 import { CODES } from "./style.ts";
-import { scriptedTerminal } from "./testing.ts";
+import { keys_of, scriptedTerminal } from "./testing.ts";
+import type { ChoPromptKey, ChoPromptTerminal } from "./types.ts";
 
 /** Whether a text has the escape code of a colour. */
 // deno-lint-ignore no-control-regex
@@ -52,6 +53,40 @@ describe("a question on a terminal", () => {
     assert.equal(await text({ message: "First" }), "a");
     assert.equal(terminal.left, 2);
     assert.equal(await text({ message: "Second" }), "b");
+  });
+
+  it("keeps the keys that were typed ahead for the next question", async () => {
+    // A terminal gives the keys of one read at once, as `node:readline`
+    // does for a paste: to whoever listens when the read arrives.
+    let listener: ((key: ChoPromptKey) => unknown) | undefined;
+    const terminal: ChoPromptTerminal = {
+      interactive: true,
+      columns: 80,
+      colors: false,
+      write() {},
+      open(to) {
+        listener = to;
+        return () => void (listener = undefined);
+      },
+    };
+    const type = (...items: string[]) => {
+      for (const key of items.flatMap(keys_of)) {
+        listener?.(key);
+      }
+    };
+    const { text, confirm } = createPrompts(terminal);
+    const name = text({ message: "Name" });
+    type("shop", "return", "api", "return", "n");
+    assert.equal(await name, "shop");
+    // nothing more is typed: the answers are the keys that came before
+    assert.equal(await text({ message: "Kind" }), "api");
+    const install = confirm({ message: "Install?" });
+    type("return");
+    assert.equal(await install, false);
+    // and a question after them waits for its keys
+    const last = text({ message: "Last" });
+    type("x", "return");
+    assert.equal(await last, "x");
   });
 
   it("draws a list again in place, with nothing left of the one before", async () => {

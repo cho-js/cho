@@ -6,6 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import process from "node:process";
 import {
   compose,
   type MiddlewareFn,
@@ -28,6 +29,29 @@ const endpoint = (c: Ctx) => {
 };
 const run = (middlewares: Mw[], c = ctx(), end = endpoint) =>
   compose(middlewares, end, KIND)(c);
+
+/**
+ * Run something, and give the rejections nobody handled meanwhile: the
+ * runtime reports them a moment after they happened.
+ */
+async function unhandled(what: () => Promise<unknown>): Promise<unknown[]> {
+  const seen: unknown[] = [];
+  const listener = (reason: unknown) => void seen.push(reason);
+  // Not on a runtime whose `process` has no events (Cloudflare Workers).
+  const listens = typeof process.on === "function";
+  if (listens) {
+    process.on("unhandledRejection", listener);
+  }
+  try {
+    await what();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  } finally {
+    if (listens) {
+      process.off("unhandledRejection", listener);
+    }
+  }
+  return seen;
+}
 
 describe("compose", () => {
   it("is the endpoint itself without middlewares", () => {
@@ -96,6 +120,31 @@ describe("compose", () => {
       code: "CHO_CORE_NEXT_CALLED_TWICE",
       message: "middleware twice: next() called more than once",
     });
+  });
+
+  it("rejects when the second next is not awaited, or its error is caught", async () => {
+    const dropped: Mw = async function twice(_c, next) {
+      const result = await next();
+      next(); // not awaited: nothing holds its rejection
+      return result;
+    };
+    const caught: Mw = async function twice(_c, next) {
+      const result = await next();
+      await next().catch(() => {});
+      return result;
+    };
+    const failed = await unhandled(async () => {
+      for (const twice of [dropped, caught]) {
+        const c = ctx();
+        await assert.rejects(run([twice], c), {
+          code: "CHO_CORE_NEXT_CALLED_TWICE",
+          message: "middleware twice: next() called more than once",
+        });
+        assert.deepEqual(c.log, ["end"]);
+      }
+    });
+    // a rejection nobody handles ends the process, on Node.js and on Deno
+    assert.deepEqual(failed, []);
   });
 
   it("rejects with the error of a middleware or of the endpoint", async () => {
@@ -224,6 +273,22 @@ describe("compose, without a result", () => {
       code: "CHO_CORE_NEXT_CALLED_TWICE",
       message: "middleware twice: next() called more than once",
     });
+    assert.deepEqual(c.log, ["end"]);
+  });
+
+  it("rejects when the second next is not awaited", async () => {
+    async function twice(_c: Ctx, next: () => Promise<void>) {
+      await next();
+      next(); // not awaited: nothing holds its rejection
+    }
+    const c = ctx();
+    const failed = await unhandled(() =>
+      assert.rejects(go([twice], c), {
+        code: "CHO_CORE_NEXT_CALLED_TWICE",
+        message: "middleware twice: next() called more than once",
+      })
+    );
+    assert.deepEqual(failed, []);
     assert.deepEqual(c.log, ["end"]);
   });
 

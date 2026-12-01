@@ -126,13 +126,35 @@ describe("cors, a request", () => {
     assert.deepEqual(seen, [[ORIGIN, "/users"]]);
   });
 
-  it("names the origin instead of * with credentials", async () => {
-    const { headers } = await run({ credentials: true }, {
+  it("refuses credentials for any origin: it would name the origin of every request", async () => {
+    for (
+      const options of [{ credentials: true }, {
+        origin: "*",
+        credentials: true,
+      }]
+    ) {
+      assert.throws(() => cors(options), {
+        code: "CHO_VENDOR_INVALID_OPTION",
+        message:
+          'cors(): credentials needs an origin that is not "*": list the origins that may send credentials, or give a function',
+      });
+    }
+    // an origin that is named, or a function that says so, has them
+    const { headers } = await run({ origin: [ORIGIN], credentials: true }, {
       headers: { origin: ORIGIN },
     });
     assert.equal(headers.get("access-control-allow-origin"), ORIGIN);
     assert.equal(headers.get("access-control-allow-credentials"), "true");
     assert.equal(headers.get("vary"), "Origin");
+    const other = await run({ origin: [ORIGIN], credentials: true }, {
+      headers: { origin: "null" },
+    });
+    assert.equal(other.headers.get("access-control-allow-origin"), null);
+    assert.equal(other.headers.get("access-control-allow-credentials"), null);
+    const any = await run({ origin: () => true, credentials: true }, {
+      headers: { origin: ORIGIN },
+    });
+    assert.equal(any.headers.get("access-control-allow-origin"), ORIGIN);
   });
 
   it("exposes the listed response headers", async () => {

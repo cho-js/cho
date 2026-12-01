@@ -37,11 +37,41 @@ export const GIT_INIT = "git init --quiet";
  */
 const WINDOWS_SCRIPTS: ReadonlySet<string> = new Set(["npm", "npx"]);
 
-/** An argument, as the shell of Windows takes one: in quotes when it has to be. */
+/** The characters the shell of Windows (`cmd.exe`) reads as its own. */
+const CMD_SPECIAL = /([()\][%!^"`<>&|;, *?])/g;
+
+/**
+ * An argument of `npm` or `npx`, as the shell of Windows has to be given
+ * it, so that the program behind the script receives it as it is.
+ *
+ * It is read three times, and written for each, from the last to the first:
+ *
+ * 1. The program (`node.exe`) splits its command line: the argument is put in
+ *    quotes, a `"` of it is written `\"`, and the backslashes before a quote
+ *    are doubled.
+ * 2. The script (`npm.cmd`) is a batch file, which gives its arguments on
+ *    (`%*`): `cmd.exe` reads them again there. Every special character is
+ *    written with a `^` before it, the quotes too, so that nothing is read
+ *    as a command, in quotes or not.
+ * 3. The shell that runs the script reads the line first: the same again.
+ *
+ * A `"` written `\"` alone, as before, is not a quote `cmd.exe` knows: what
+ * follows it was read by the shell, so `say "hi" & calc` ran `calc`.
+ *
+ * A `%` is the one character that may not arrive: a batch file reads
+ * `%name%` as a variable before anything else.
+ *
+ * @param word The argument, as the program is to receive it.
+ * @returns What to write on the command line.
+ */
 function windows_word(word: string): string {
-  return /^[\w@+=:,./\\-]+$/.test(word)
-    ? word
-    : `"${word.replaceAll('"', '\\"')}"`;
+  if (/^[\w@+=:./\\-]+$/.test(word)) {
+    return word; // nothing a shell reads
+  }
+  const quoted = `"${
+    word.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1")
+  }"`;
+  return quoted.replace(CMD_SPECIAL, "^$1").replace(CMD_SPECIAL, "^$1");
 }
 
 /**
@@ -53,7 +83,7 @@ function windows_word(word: string): string {
  *
  * The exception is `npm` and `npx` on Windows, which are scripts. A shell
  * runs them, and reads the command line again: an argument that is not a
- * plain word is written in quotes.
+ * plain word is written so that the shell reads nothing of it.
  *
  * @param program The program.
  * @param args Its arguments.

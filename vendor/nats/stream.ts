@@ -68,6 +68,12 @@ export interface JetStreamManagerLike {
   readonly streams: {
     /** What a stream is: its subjects. It rejects when there is none. */
     info(stream: string): Promise<{ config: { subjects?: string[] } }>;
+    /**
+     * The name of the stream that holds a subject. It rejects when there is
+     * none. The adapter asks it for each dead-letter subject, when the
+     * manager has it.
+     */
+    find?(subject: string): Promise<string>;
   };
   /** The consumers of the server. */
   readonly consumers: {
@@ -236,6 +242,12 @@ export class StreamReader {
   readonly #readings: Reading[] = [];
   /** The routes whose reply was dropped, and said so. */
   readonly #dropped = new WeakSet<Route>();
+  /**
+   * The dead messages whose dead letter could not be sent, by stream and
+   * sequence, with the error of their handler. Such a message is delivered
+   * again to have its dead letter sent, not to be handled once more.
+   */
+  readonly #unsent = new Map<string, { error: unknown; attempts: number }>();
   #client: JetStreamClientLike | undefined;
 
   constructor(
@@ -367,6 +379,26 @@ export class StreamReader {
         );
       }
     }
+    // A dead letter is published to a stream. A subject no stream holds is
+    // said now, not when the first message dies.
+    const { deadLetter } = this.#settings;
+    if (deadLetter && manager.streams.find) {
+      for (const { route } of this.#readings) {
+        const subject = deadLetter(route.topic);
+        if (/[*>]/.test(subject)) {
+          continue; // not a subject to look up
+        }
+        try {
+          await manager.streams.find(subject);
+        } catch (cause) {
+          log.error(
+            `NatsLinker: no stream was found for "${subject}", the dead-letter subject of ${route.name}:`,
+            "a dead message cannot be sent there, and is delivered again until it can. Add the subject to a stream:",
+            cause,
+          );
+        }
+      }
+    }
     // Reading starts once every consumer is made: a start that fails has
     // handled nothing.
     for (const reading of this.#readings) {
@@ -377,8 +409,8 @@ export class StreamReader {
 
   /**
    * Ask for no more messages, and wait for the ones in hand. A message that
-   * was received and not handled yet is not acknowledged: JetStream delivers
-   * it again.
+   * was received and not handled yet is given back (`nak`): JetStream
+   * delivers it again at once, to another instance.
    */
   async stop(): Promise<void> {
     await Promise.all(this.#readings.map(async (reading) => {
@@ -404,10 +436,20 @@ export class StreamReader {
     const active = new Set<Promise<void>>();
     let failure: unknown;
     let failed = false;
+    // The messages the client holds when the adapter stops: at most as many
+    // as it asked for at once.
+    let returned = 0;
     try {
       for await (const message of messages) {
         if (this.#stopping()) {
-          break; // not acknowledged: delivered again
+          // Not handled. It is given back, so that the server delivers it
+          // again at once, to another instance: left alone, it would wait
+          // for the whole `ackWait`, and hold a place of the consumer.
+          this.#give_back(reading, message);
+          if (++returned >= concurrency) {
+            break;
+          }
+          continue;
         }
         const done = this.#handle(reading, message).then(() => {
           active.delete(done);
@@ -436,6 +478,19 @@ export class StreamReader {
     );
   }
 
+  /** Give a message that was not handled back to the server. */
+  #give_back(reading: Reading, message: JetStreamMessageLike): void {
+    try {
+      message.nak();
+    } catch (error) {
+      // The connection is gone: the server delivers it after `ackWait`.
+      this.#settings.log.error(
+        `cannot give ${reading.route.topic}@${message.seq} back to the consumer "${reading.consumer}":`,
+        error,
+      );
+    }
+  }
+
   /** Handle one message, and settle it. It never rejects. */
   async #handle(
     reading: Reading,
@@ -445,6 +500,12 @@ export class StreamReader {
     const { route } = reading;
     const attempt = message.info.deliveryCount;
     const where = `${route.topic}@${message.seq}`;
+    const unsent = this.#unsent.get(unsent_key(reading, message));
+    if (unsent) {
+      // Its handler failed for good on an earlier delivery: only the dead
+      // letter is tried again.
+      return await this.#bury(reading, message, unsent.attempts, unsent.error);
+    }
     try {
       const reply = await route.handle(
         to_stream_delivery(message),
@@ -480,31 +541,73 @@ export class StreamReader {
         message.term(`failed after ${attempt} attempt(s)`);
         return;
       }
-      const subject = deadLetter(route.topic);
-      try {
-        await this.#client!.publish(subject, message.data, {
-          headers: to_dead_letter_headers(message, reading, attempt, error),
-        });
-      } catch (cause) {
-        // Not ended: the message is kept, and the dead letter tried again.
-        log.error(
-          nats_error(
-            "CHO_NATS_DEAD_LETTER_FAILED",
-            `NatsLinker: cannot send ${where} to the dead-letter subject "${subject}": is it a subject of a stream? The message is delivered again`,
-            { cause },
-          ),
-        );
-        message.nak(retryDelay(Math.max(attempt, 1)));
-        return;
-      }
-      log.error(
-        `${route.name} failed for ${where}:`,
-        `sent to "${subject}" after ${attempt} attempt(s):`,
-        error,
-      );
-      message.term(`sent to ${subject} after ${attempt} attempt(s)`);
+      await this.#bury(reading, message, attempt, error);
     }
   }
+
+  /**
+   * Send a dead message to its dead-letter subject, and end it. It never
+   * rejects.
+   *
+   * When the dead letter cannot be sent, the message is delivered again
+   * after `retryDelay`, and remembered: its next delivery only sends the
+   * dead letter, and does not run the handler again.
+   *
+   * @param reading The consumer the message came from.
+   * @param message The message.
+   * @param attempts How many times the message was delivered when its
+   *   handler failed for the last time.
+   * @param error What its handler failed with.
+   */
+  async #bury(
+    reading: Reading,
+    message: JetStreamMessageLike,
+    attempts: number,
+    error: unknown,
+  ): Promise<void> {
+    const { log, retryDelay, deadLetter } = this.#settings;
+    const { route } = reading;
+    const where = `${route.topic}@${message.seq}`;
+    const key = unsent_key(reading, message);
+    const subject = deadLetter!(route.topic);
+    try {
+      await this.#client!.publish(subject, message.data, {
+        headers: to_dead_letter_headers(message, reading, attempts, error),
+      });
+    } catch (cause) {
+      // Not ended: the message is kept, and the dead letter tried again.
+      log.error(
+        nats_error(
+          "CHO_NATS_DEAD_LETTER_FAILED",
+          `NatsLinker: cannot send ${where} to the dead-letter subject "${subject}": is it a subject of a stream? The message is delivered again`,
+          { cause },
+        ),
+      );
+      this.#unsent.delete(key);
+      if (this.#unsent.size >= UNSENT_MAX) {
+        // The oldest is forgotten: its handler runs once more.
+        this.#unsent.delete(this.#unsent.keys().next().value!);
+      }
+      this.#unsent.set(key, { error, attempts });
+      message.nak(retryDelay(Math.max(message.info.deliveryCount, 1)));
+      return;
+    }
+    this.#unsent.delete(key);
+    log.error(
+      `${route.name} failed for ${where}:`,
+      `sent to "${subject}" after ${attempts} attempt(s):`,
+      error,
+    );
+    message.term(`sent to ${subject} after ${attempts} attempt(s)`);
+  }
+}
+
+/** How many dead messages whose dead letter was not sent are remembered. */
+const UNSENT_MAX = 1000;
+
+/** The name of a message among those of every stream. */
+function unsent_key(reading: Reading, message: JetStreamMessageLike): string {
+  return `${reading.stream}:${message.seq}`;
 }
 
 /** The headers of a dead letter: those of the message, and where it comes from. */

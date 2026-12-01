@@ -833,7 +833,10 @@ Runtime helpers that work on every runtime:
   calling `next()` ends the chain there, which is not a mistake. A middleware
   cannot hide the failure of the rest of the chain: when `next()` rejects, the
   chain rejects, even when the middleware catches the error. `@chojs/message`
-  uses it: a message is handled, or it fails.
+  uses it: a message is handled, or it fails. In both, a middleware that calls
+  `next()` a second time fails the chain (`CHO_CORE_NEXT_CALLED_TWICE`), whether
+  it awaits that call or not, and whether it catches its error or not: a call
+  that is not awaited leaves no rejection unhandled.
 - `describe(value)`: a readable name for error messages.
 - `make_error(code, message, options, above)`: a `ChoError` whose stack starts
   where the mistake was found. Each package has a function of its own that calls

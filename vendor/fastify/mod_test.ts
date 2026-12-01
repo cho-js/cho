@@ -162,6 +162,40 @@ suite("FastifyLinker.link", () => {
     });
   });
 
+  it("answers 400 when the host of the request is not a host", async () => {
+    const fastify = Fastify();
+    const seen: string[] = [];
+    new FastifyLinker(fastify).link([{
+      ...echo("GET", "/public"),
+      handle: (req) => {
+        seen.push(req.url);
+        return Promise.resolve(new Response("ok"));
+      },
+    }]);
+    const ask = async (host: string) =>
+      (await fastify.inject({ url: "/public?a=1", headers: { host } }))
+        .statusCode;
+    const forged = [
+      "localhost/admin?", // `ctx.url` would say `/admin`
+      "localhost#",
+      "user@localhost",
+      "a b",
+      "[",
+      "localhost:99999",
+    ];
+    for (const host of forged) {
+      assert.equal(await ask(host), 400, host);
+    }
+    assert.deepEqual(seen, []);
+    for (const host of ["example.com:8080", "[::1]:3000"]) {
+      assert.equal(await ask(host), 200, host);
+    }
+    assert.deepEqual(seen, [
+      "http://example.com:8080/public?a=1",
+      "http://[::1]:3000/public?a=1",
+    ]);
+  });
+
   it("leaves the body to the Request: Fastify parses nothing", async () => {
     const linked = new FastifyLinker().link([echo("POST", "/x")]);
     const post = async (body: string, type?: string) => {
@@ -244,6 +278,26 @@ suite("FastifyLinker.link", () => {
     assert.equal(await other.text(), "");
     // and only the GET route
     assert.equal((await send(linked, "/posted", "HEAD")).status, 404);
+  });
+
+  it("cancels the body of a GET route that answers a HEAD request", async () => {
+    let cancelled = 0;
+    const linked = new FastifyLinker().link([{
+      ...echo("GET", "/stream"),
+      handle: () =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream({ cancel: () => void cancelled++ }),
+            { headers: { "x-route": "stream" } },
+          ),
+        ),
+    }]);
+    const head = await send(linked, "/stream", "HEAD");
+    assert.deepEqual(
+      [head.status, head.headers.get("x-route"), await head.text()],
+      [200, "stream", ""],
+    );
+    assert.equal(cancelled, 1);
   });
 
   it("sends the status, the headers and the body of the response", async () => {

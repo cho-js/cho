@@ -82,7 +82,7 @@ describe("spawn_plan", () => {
   it("gives npm and npx to a shell on Windows, each argument as it takes one", () => {
     assert.deepEqual(spawn_plan("npx", ARGS, "win32"), {
       program: "npx",
-      args: ["tsx", "main.ts", '"Ada Lovelace"'],
+      args: ["tsx", "main.ts", '^^^"Ada^^^ Lovelace^^^"'],
       shell: true,
     });
     assert.deepEqual(spawn_plan("npm", ["install"], "win32"), {
@@ -93,11 +93,37 @@ describe("spawn_plan", () => {
     // a plain word is left as it is: a flag, a path of Windows
     assert.deepEqual(
       spawn_plan("npx", ["--name=a", "C:\\work\\main.ts", ""], "win32").args,
-      ["--name=a", "C:\\work\\main.ts", '""'],
+      ["--name=a", "C:\\work\\main.ts", '^^^"^^^"'],
     );
-    assert.deepEqual(spawn_plan("npx", ['say "hi"'], "win32").args, [
-      '"say \\"hi\\""',
-    ]);
+  });
+
+  it("writes an argument so that the shell of Windows reads nothing of it", () => {
+    // Each is what cross-spawn writes for a script (a batch file): the shell
+    // reads the line, then the script reads its arguments again.
+    const words: [string, string][] = [
+      // a quote does not end the argument, and what follows is no command
+      ['say "hi"', '^^^"say^^^ \\^^^"hi\\^^^"^^^"'],
+      [
+        'say "hi" & calc',
+        '^^^"say^^^ \\^^^"hi\\^^^"^^^ ^^^&^^^ calc^^^"',
+      ],
+      ["(x)|y>z", '^^^"^^^(x^^^)^^^|y^^^>z^^^"'],
+      ["a,b", '^^^"a^^^,b^^^"'],
+      ["100%", '^^^"100^^^%^^^"'],
+      // a backslash before a quote, or at the end, is doubled for the program
+      ["C:\\my dir\\", '^^^"C:\\my^^^ dir\\\\^^^"'],
+      ['a\\"b', '^^^"a\\\\\\^^^"b^^^"'],
+    ];
+    for (const [word, written] of words) {
+      assert.deepEqual(spawn_plan("npx", [word], "win32").args, [written]);
+    }
+    // only for a script of Windows: elsewhere no shell reads the arguments
+    assert.deepEqual(spawn_plan("npx", ['say "hi" & calc'], "linux"), {
+      program: "npx",
+      args: ['say "hi" & calc'],
+      shell: false,
+    });
+    assert.equal(spawn_plan("deno", ['say "hi" & calc'], "win32").shell, false);
   });
 
   it("copies the arguments: the list it was given is not the one it gives", () => {

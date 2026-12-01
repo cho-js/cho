@@ -168,6 +168,13 @@ found (raw mode off), and the cursor is shown: on an answer, on a cancel, and
 when `validate` throws. The input is paused, so a process that has nothing else
 to do ends.
 
+**Keys that were typed ahead.** A terminal gives the keys of one read together:
+a paste of two answers, or a fast typist, sends the answer of the next question
+with the key that ends this one. The keys that come after the key that ended a
+question are kept, and the next question that is asked on the terminal starts
+with them, in order, before any key that is typed later. They are kept when the
+question was cancelled too.
+
 ### 4.3 `validate`
 
 `validate(value)` is called with the answer, the `default` of an empty line

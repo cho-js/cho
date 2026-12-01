@@ -261,6 +261,11 @@ The adapter MUST make a standard `Request` of the Fastify request:
 | Signal  | Aborted when the connection closes before the response was sent                       |
 | Body    | The raw stream of the request, for every method but `GET` and `HEAD`                  |
 
+- **URL.** The host a client sends MUST be a host with an optional port (RFC
+  9110, section 7.2). For another value, such as `localhost/admin?`, the adapter
+  MUST answer `400` and MUST NOT run the route: the value would become part of
+  the path and of the query of `ctx.url`. A request with no host is given
+  `localhost`.
 - **Headers.** A header that was sent several times MUST be given once for each
   value. A name that starts with `:` is a pseudo-header of HTTP/2, and MUST be
   left out.
@@ -294,7 +299,8 @@ The adapter MUST NOT catch a rejection of `Route.handle` (section 9).
   its status, its headers and its body. A body that is a stream is sent as it
   comes.
 - A `HEAD` request that a `GET` route answers (section 6.3) MUST be sent with
-  the status and the headers of the response, and no body.
+  the status and the headers of the response, and no body. The body MUST be
+  cancelled, so that what produces it stops.
 
 ## 8. Matching
 
