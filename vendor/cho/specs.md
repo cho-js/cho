@@ -405,6 +405,7 @@ The middleware MUST call `next()`, and start a timer of `ms` milliseconds.
 | The timer         | Answers with what `onTimeout` resolves to or, without it, the default |
 
 - After the timer, what the chain does is dropped: its response, or its error.
+  The body of such a response MUST be cancelled, so that its source is released.
 - The chain is **not stopped**. JavaScript has no way to stop it, and the
   middleware MUST NOT pretend it did: it does not abort `ctx.req.signal`.
 - An error of `onTimeout` fails the request.
@@ -615,9 +616,9 @@ one of these holds:
 - the runtime has no `CompressionStream`;
 - the method of the request is `HEAD`;
 - the response has no body;
-- the response has a `Content-Encoding` header: it is compressed already;
 - the response is a part of a body: its status is `206`, or it has a
   `Content-Range` header, which counts the bytes as they are;
+- the response has a `Content-Encoding` header: it is compressed already;
 - the response is an event stream (section 2.5);
 - the `Content-Type` of the response is not a text type (below);
 - the `Cache-Control` of the response has `no-transform`;
