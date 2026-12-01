@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.9.1](https://github.com/cho-js/cho/compare/cli-v3.9.0...cli-v3.9.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* code review medium items ([#53](https://github.com/cho-js/cho/issues/53)) ([415c06b](https://github.com/cho-js/cho/commit/415c06bc115d17d76830a13c2265577bf0d0f383))
+* Node Upgrade, WebSocket frame reader, Kafka stop during rejoin, JetStream missing consumer ([1d8629e](https://github.com/cho-js/cho/commit/1d8629ee2dd54335621821c801042b450bfa9d47))
+
 ## [3.9.0](https://github.com/cho-js/cho/compare/cli-v3.8.0...cli-v3.9.0) (2026-11-27)
 
 

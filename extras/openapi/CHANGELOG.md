@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.9.1](https://github.com/cho-js/cho/compare/openapi-v3.9.0...openapi-v3.9.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* Node Upgrade, WebSocket frame reader, Kafka stop during rejoin, JetStream missing consumer ([1d8629e](https://github.com/cho-js/cho/commit/1d8629ee2dd54335621821c801042b450bfa9d47))
+
 ## [3.9.0](https://github.com/cho-js/cho/compare/openapi-v3.8.0...openapi-v3.9.0) (2026-11-27)
 
 
