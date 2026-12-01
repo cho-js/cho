@@ -505,6 +505,14 @@ The factory MUST throw `CHO_VENDOR_INVALID_OPTION` unless `verify` is a
 function, or `username` and `password` are both strings. When both forms are
 given, `verify` is used.
 
+The factory MUST also throw `CHO_VENDOR_INVALID_OPTION`:
+
+- for a `username` or a `password` that is empty: a request with no name and no
+  password would be accepted, which is what a setting that was not read gives;
+- for a `realm` that is not a string, or has a character a header cannot hold: a
+  line break or another control character but the tab, or a character above
+  U+00FF.
+
 ### 10.2 The Credentials
 
 The credentials of a request are read from its `Authorization` header:
@@ -523,8 +531,8 @@ A header that fails one of the three has no credentials.
   call `next()`, and pass the response on.
 - Otherwise the middleware MUST refuse the request: `401`, with the text
   `Unauthorized`, and the header
-  `WWW-Authenticate: Basic realm="<realm>", charset="UTF-8"`. A `"` in the realm
-  is written `\"`.
+  `WWW-Authenticate: Basic realm="<realm>", charset="UTF-8"`. The realm is a
+  quoted string: a `"` in it is written `\"`, and a `\` is written `\\`.
 
 Credentials are accepted when `verify` resolves to `true`. With `username` and
 `password`, they are accepted when both equal the ones of the request, and:
@@ -684,6 +692,8 @@ application is declared, before it is created. Its messages:
 | `secureHeaders` | `secureHeaders(): the value of "<name>" must be a string or false`                                                    |
 | `timeout`       | `timeout(): ms must be a positive number of milliseconds`                                                             |
 | `basicAuth`     | `basicAuth(): give a username and a password, or a verify function`                                                   |
+| `basicAuth`     | `basicAuth(): the username and the password must not be empty`                                                        |
+| `basicAuth`     | `basicAuth(): realm must be text a header can hold: no line break, and no character above U+00FF`                     |
 | `bearerAuth`    | `bearerAuth(): give a token, a list of tokens, or a verify function`                                                  |
 | `compress`      | `compress(): threshold must be a whole number of bytes`                                                               |
 

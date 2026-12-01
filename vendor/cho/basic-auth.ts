@@ -94,6 +94,14 @@ export function basicAuth(options: BasicAuthOptions): ChoWebMiddlewareFn {
     verify?: unknown;
   };
   const realm = given.realm ?? "Secure Area";
+  // Checked once, here: a realm a header cannot hold would throw on every
+  // request that is refused, and a line break would start another header.
+  if (typeof realm !== "string" || !/^[\t\x20-\x7e\x80-\xff]*$/.test(realm)) {
+    throw vendor_error(
+      "CHO_VENDOR_INVALID_OPTION",
+      "basicAuth(): realm must be text a header can hold: no line break, and no character above U+00FF",
+    );
+  }
   let verify: (
     username: string,
     password: string,
@@ -108,6 +116,14 @@ export function basicAuth(options: BasicAuthOptions): ChoWebMiddlewareFn {
       username: string;
       password: string;
     };
+    // An empty one is most often a setting that was not read: a request
+    // with no name and no password would then be let in.
+    if (username === "" || password === "") {
+      throw vendor_error(
+        "CHO_VENDOR_INVALID_OPTION",
+        "basicAuth(): the username and the password must not be empty",
+      );
+    }
     verify = async (name, word) => {
       // Both are always compared, so the time tells nothing.
       const [same_name, same_word] = await Promise.all([
@@ -122,8 +138,9 @@ export function basicAuth(options: BasicAuthOptions): ChoWebMiddlewareFn {
       "basicAuth(): give a username and a password, or a verify function",
     );
   }
+  // A quoted string: `"` and `\` are written with a `\` before them.
   const challenge = `Basic realm="${
-    realm.replaceAll('"', '\\"')
+    realm.replace(/["\\]/g, "\\$&")
   }", charset="UTF-8"`;
 
   return async (ctx, next) => {
