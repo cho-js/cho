@@ -120,7 +120,8 @@ export function compose<Ctx, Result>(
  *     error of `next()` does not hide it: the chain still rejects with it,
  *     unless the middleware throws another one;
  *   - a middleware calls `next()` twice
- *     (`middleware <name>: next() called more than once`).
+ *     (`middleware <name>: next() called more than once`), whether it
+ *     awaits the second call or not.
  *
  * @example
  * ```ts
@@ -163,16 +164,19 @@ export function compose<Ctx, Result>(
       }
 
       let downstream: Promise<Result> | undefined;
+      /** The mistake of a second `next()`: the chain fails with it. */
+      let twice: Error | undefined;
       const next = (): Promise<Result> => {
         if (downstream) {
-          return Promise.reject(
-            core_error(
-              "CHO_CORE_NEXT_CALLED_TWICE",
-              `middleware ${
-                describe(middleware)
-              }: next() called more than once`,
-            ),
+          twice ??= core_error(
+            "CHO_CORE_NEXT_CALLED_TWICE",
+            `middleware ${describe(middleware)}: next() called more than once`,
           );
+          // A middleware may not await it: the mistake is kept, and must
+          // not become an unhandled rejection, which ends the process.
+          const rejected = Promise.reject<Result>(twice);
+          rejected.catch(() => {});
+          return rejected;
         }
         downstream = dispatch(index + 1);
         // A middleware may end the chain without awaiting next(): a failure
@@ -182,6 +186,10 @@ export function compose<Ctx, Result>(
       };
 
       const result = await middleware(ctx, next);
+      if (twice) {
+        // Awaited or not, caught or not: the chain fails.
+        throw twice;
+      }
       if (!kind) {
         // No result: what the middleware returned is ignored. The rest of
         // the chain decides, when it ran: the chain is not done before it
