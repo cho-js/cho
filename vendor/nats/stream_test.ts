@@ -124,6 +124,9 @@ class FakeJetStream implements JetStreamClientLike {
   manager_error: Error | undefined;
   add_error: Error | undefined;
   publish_error: Error | undefined;
+  /** The subjects whose stream was looked up. */
+  readonly found: string[] = [];
+  find_error: Error | undefined;
 
   constructor(streams: Record<string, string[]>) {
     this.streams = streams;
@@ -184,6 +187,12 @@ class FakeJetStream implements JetStreamClientLike {
           stream in this.streams
             ? Promise.resolve({ config: { subjects: this.streams[stream]! } })
             : Promise.reject(new Error("stream not found")),
+        find: (subject: string) => {
+          this.found.push(subject);
+          return this.find_error
+            ? Promise.reject(this.find_error)
+            : Promise.resolve("DEAD");
+        },
       },
       consumers: {
         add: (stream: string, config: ConsumerSettings) => {
@@ -710,6 +719,96 @@ describe("StreamReader: a message", () => {
     );
     assert.deepEqual(fatal, []);
     await pump.stop();
+  });
+
+  it("is not handled again while its dead letter cannot be sent", async () => {
+    let calls = 0;
+    const { pump, jetstream, errors, fatal } = pump_of(
+      [route("orders.created", () => {
+        calls++;
+        throw new Error(`boom ${calls}`);
+      })],
+      undefined,
+      { deadLetter: () => "dead.orders" },
+    );
+    jetstream.publish_error = new Error("no stream matches subject");
+    await pump.start();
+    const feed = jetstream.of("orders.created");
+    // the last attempt: the message is dead, and its dead letter is not sent
+    const third = message("bad", { attempt: 3, seq: 9 });
+    feed.push(third);
+    await until(() => third.settled.length > 0);
+    // delivered again: only the dead letter is tried
+    const fourth = message("bad", { attempt: 4, seq: 9 });
+    feed.push(fourth);
+    await until(() => fourth.settled.length > 0);
+    assert.deepEqual([third.settled, fourth.settled], [["nak 300"], [
+      "nak 400",
+    ]]);
+    assert.equal(calls, 1);
+    assert.deepEqual(errors.map(code_of).filter(Boolean), [
+      "CHO_NATS_DEAD_LETTER_FAILED",
+      "CHO_NATS_DEAD_LETTER_FAILED",
+    ]);
+    // the subject is of a stream now: the dead letter says what happened
+    jetstream.publish_error = undefined;
+    const fifth = message("bad", { attempt: 5, seq: 9 });
+    feed.push(fifth);
+    await until(() => fifth.settled.length > 0);
+    assert.deepEqual(fifth.settled, [
+      "term sent to dead.orders after 3 attempt(s)",
+    ]);
+    assert.equal(calls, 1);
+    assert.equal(jetstream.published.length, 1);
+    assert.equal(
+      jetstream.published[0]!.headers[DEAD_LETTER_HEADERS.attempts],
+      "3",
+    );
+    assert.equal(
+      jetstream.published[0]!.headers[DEAD_LETTER_HEADERS.error],
+      "boom 1",
+    );
+    // another message of the route is handled as any message
+    const other = message("bad", { attempt: 1, seq: 10 });
+    feed.push(other);
+    await until(() => other.settled.length > 0);
+    assert.equal(calls, 2);
+    assert.deepEqual(fatal, []);
+    await pump.stop();
+  });
+
+  it("says at the start that no stream holds a dead-letter subject", async () => {
+    const routes = () => [
+      route("orders.created", () => {}),
+      route("orders.*.paid", () => {}),
+    ];
+    const known = pump_of(routes(), undefined, {
+      deadLetter: (topic) => `dead.${topic}`,
+    });
+    await known.pump.start();
+    // a subject with a wildcard is not one to look up
+    assert.deepEqual(known.jetstream.found, ["dead.orders.created"]);
+    assert.deepEqual(known.errors, []);
+    await known.pump.stop();
+
+    const unknown = pump_of(routes(), undefined, {
+      deadLetter: (topic) => `dead.${topic}`,
+    });
+    unknown.jetstream.find_error = new Error("no stream matches subject");
+    await unknown.pump.start();
+    assert.match(
+      unknown.lines.join("\n"),
+      /NatsLinker: no stream was found for "dead\.orders\.created", the dead-letter subject of Test\.orders\.created:/,
+    );
+    // it is said, and the application starts
+    assert.deepEqual(unknown.fatal, []);
+    await unknown.pump.stop();
+
+    // nothing is looked up without a dead-letter subject
+    const none = pump_of(routes());
+    await none.pump.start();
+    assert.deepEqual(none.jetstream.found, []);
+    await none.pump.stop();
   });
 
   it("is never delivered again when it is not valid: it is dead at once", async () => {

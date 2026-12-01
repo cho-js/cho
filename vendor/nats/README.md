@@ -318,7 +318,10 @@ What happens to a message of a stream:
    it holds its route meanwhile, so the order of the route is kept.
 3. **Then the message is dead.** It is published to the `deadLetter` subject,
    and ended. Without `deadLetter` it is ended, and logged: it stays in the
-   stream, and the route goes on.
+   stream, and the route goes on. The `deadLetter` subject must be a subject of
+   a stream: the adapter logs an error at the start when no stream holds it.
+   While a dead letter cannot be published, its message is delivered again, to
+   have the dead letter sent: the handler is not called again.
 
 A **message that is not valid**, one that
 [`validate()`](../../message/README.md#validation) refused, is not delivered

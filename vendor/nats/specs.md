@@ -225,7 +225,10 @@ Notes:
   meanwhile, and the order is not kept. Both are tested against a server.
 - **36.** The dead-letter subject must be a subject of a stream: the adapter
   publishes to it with the JetStream client, which waits until a stream has the
-  message. Until it can, the message is neither ended nor lost.
+  message. Until it can, the message is neither ended nor lost. At the start,
+  the adapter asks the server which stream holds the dead-letter subject of each
+  route of a stream, and logs an error when there is none: the application
+  starts all the same.
 - **41.** This is the other way round from a core subscription (section 4),
   where what was received is handled before the connection closes: a message of
   a stream is kept by the server, so nothing is lost by leaving it.
@@ -248,7 +251,11 @@ Notes:
    - Without: `term`, and the error is logged.
    - When the dead letter cannot be published: the error is logged
      (`CHO_NATS_DEAD_LETTER_FAILED`), and the message is delivered again after
-     `retryDelay`.
+     `retryDelay`. That delivery only publishes the dead letter, with the error
+     and the attempts of the last time the handler ran: the handler is not
+     called again. The adapter remembers such a message in memory, the last 1000
+     of them: another instance, or this one after a restart, calls the handler
+     once more.
 
 A message whose handler is still running after `ackWait` is delivered again, to
 this instance or another: a handler should be safe to run twice for the same
