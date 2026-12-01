@@ -161,6 +161,11 @@ describe("ask_answers", () => {
       await code_of(() => ask({ name: "api", type: "library" }, [])),
       "CHO_CLI_PROJECT_EXISTS",
     );
+    // before any question: it is the mistake where nobody can answer one
+    assert.equal(
+      await code_of(() => ask({ name: "api" }, [])),
+      "CHO_CLI_PROJECT_EXISTS",
+    );
   });
 
   it("refuses a name whose folder exists: CHO_CLI_TARGET_EXISTS", async () => {

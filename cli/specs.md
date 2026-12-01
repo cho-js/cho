@@ -465,7 +465,8 @@ with no terminal is an error.
 - **A name that is taken is refused.** A project of that name in `cho.json` is
   `CHO_CLI_PROJECT_EXISTS`, and a folder that exists is `CHO_CLI_TARGET_EXISTS`.
   In the question, each is a mistake shown under it, and another name can be
-  typed.
+  typed. A name given on the command line that a project has is refused before
+  any question is asked, so it is what is said where there is no terminal too.
 - **The runtime is not asked**: it is the one of `cho.json`.
 - **`--dry-run`**: the questions are asked, what would be written and run is
   printed, and nothing is done.
