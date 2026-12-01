@@ -807,8 +807,9 @@ Runtime helpers that work on every runtime:
 
 - `env(key)`, `env_bool(key)`, `env_num(key)`: read an environment variable
   (`undefined`, `false` or `NaN` when it is missing or cannot be read).
-  `env_bool` accepts `1`, `true`, `yes` and `on`, in any case. Variables come
-  from the source given to `set_env`, then from `process.env`.
+  `env_bool` accepts `1`, `true`, `yes` and `on`, in any case. `env_num` is
+  `NaN` for an empty variable too, and for one that is not a number. Variables
+  come from the source given to `set_env`, then from `process.env`.
 - `set_env(source)`: give the environment to read first, as a record (such as a
   Cloudflare Workers `env`) or a function; only string values count. It applies
   to the whole program, and is needed on runtimes without `process`. Call it at
