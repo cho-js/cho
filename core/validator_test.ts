@@ -97,6 +97,19 @@ describe("is_validator", () => {
       assert.equal(is_validator(value), false, String(value));
     }
   });
+
+  it("refuses the objects of the language that have a parse function", () => {
+    assert.equal(is_validator(JSON), false);
+    assert.equal(is_validator(Date), false);
+    assert.equal(is_validator(URL), false);
+    // a class of the application with a static parse is a validator
+    class Id {
+      static parse(value: unknown) {
+        return String(value);
+      }
+    }
+    assert.equal(is_validator(Id), true);
+  });
 });
 
 describe("run_validator", () => {

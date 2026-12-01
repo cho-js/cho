@@ -1027,7 +1027,9 @@ type ChoValidator<Output = unknown, Input = unknown> =
   [specification](https://standardschema.dev/schema) lists them. This is the
   shape to use.
 - **An object with a `parse` method** that returns the value, or throws. It is
-  the older shape, and it stays accepted.
+  the older shape, and it stays accepted. `JSON`, `Date` and `URL` have a
+  `parse` function and are not validators: one of them given where a validator
+  goes is refused as any other value that is not one.
 
 `@chojs/core` depends on no schema library, and not on the package of the
 specification either: `StandardSchemaV1`, `StandardJSONSchemaV1` and
