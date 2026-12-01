@@ -782,7 +782,12 @@ a question with no terminal is an error.
   give `--project`.
 - **The folder is from the root of the workspace**, with `/`. The one of the
   project is proposed, and another one can be typed, whole: `apps/api/users`.
-  Folders that do not exist are created.
+  Folders that do not exist are created. A `/` at the end of `--path`, as a
+  shell completes a folder, is the same folder.
+- **Nothing is written outside the workspace.** The folder is checked as text
+  (no `..`), and a folder of the path that is a link to somewhere outside the
+  workspace is refused when the files are written: `CHO_CLI_WRITE_FAILED`. This
+  holds for every command that writes.
 - **The folder is in the project**: its folder, or one under it. The file
   imports the package of CHO of the project, which another project may not have.
   Another folder: `CHO_CLI_INVALID_OPTION`.

@@ -63,6 +63,11 @@ describe("read_flags", () => {
     });
     // the part alone: the name is asked
     assert.equal(read_flags(args({ _: ["module"] })).name, undefined);
+    // a folder as a shell completes it, with a "/" at its end
+    assert.equal(
+      read_flags(args({ _: ["module"], path: "apps/api/store/" })).path,
+      "apps/api/store",
+    );
   });
 
   it("refuses a part that is not one of the three: CHO_CLI_INVALID_OPTION", () => {
@@ -93,7 +98,7 @@ describe("read_flags", () => {
   });
 
   it("refuses a path that is not a folder of the workspace", () => {
-    for (const path of ["../api", "/apps/api", "apps/api/", "./apps", ""]) {
+    for (const path of ["../api", "/apps/api", "apps//", "./apps", "/", ""]) {
       assert.deepEqual(mistake_of({ path }), {
         code: "CHO_CLI_INVALID_OPTION",
         message: `--path ${JSON.stringify(path)}: A folder of the ` +
