@@ -564,6 +564,10 @@ async function answer_plain(
       abort.abort();
     }
   });
+  const url = request_url(incoming);
+  if (url === undefined) {
+    return await write_response(socket, bad_host());
+  }
   const method = incoming.method ?? "GET";
   const headers = request_headers(incoming);
   const init: RequestInit & { duplex?: "half" } = {
@@ -590,7 +594,7 @@ async function answer_plain(
   }
   await write_response(
     socket,
-    await app.handler(new Request(request_url(incoming), init)),
+    await app.handler(new Request(url, init)),
   );
 }
 
@@ -730,7 +734,11 @@ function node_listener(
     if (!names_websocket(incoming.headers.upgrade)) {
       return await answer_plain(app, incoming, socket, head);
     }
-    const request = new Request(request_url(incoming), {
+    const url = request_url(incoming);
+    if (url === undefined) {
+      return await write_response(socket, bad_host());
+    }
+    const request = new Request(url, {
       method: incoming.method ?? "GET",
       headers: request_headers(incoming),
     });
@@ -1208,8 +1216,18 @@ export async function serve_node(
         abort.abort();
       }
     });
+    const url = request_url(incoming);
+    if (url === undefined) {
+      // The body of the request is not read: the connection ends here.
+      outgoing.writeHead(400, {
+        "content-type": "text/plain;charset=UTF-8",
+        "connection": "close",
+      });
+      outgoing.end("Bad Request");
+      return;
+    }
     const has_body = incoming.method !== "GET" && incoming.method !== "HEAD";
-    const request = new Request(request_url(incoming), {
+    const request = new Request(url, {
       method: incoming.method ?? "GET",
       headers: request_headers(incoming),
       signal: abort.signal,
@@ -1268,11 +1286,35 @@ export async function serve_node(
   };
 }
 
-/** The full URL of a Node.js request. */
-function request_url(incoming: IncomingMessage): string {
+/**
+ * What a `Host` header may hold (RFC 9110 §7.2, RFC 3986 §3.2.2): a name, an
+ * IPv4 address or an IPv6 address in brackets, then an optional port. A `/`,
+ * a `?`, a `#`, an `@` or a space is not part of it, so a header cannot add
+ * to the path of the URL that is built from it.
+ */
+const HOST = /^(?:\[[0-9a-f:.]+\]|[a-z0-9._~!$&'()*+,;=-]+)(?::\d*)?$/i;
+
+/**
+ * The full URL of a Node.js request, or `undefined` when its `Host` header
+ * is not a host: such a request is answered `400`.
+ *
+ * A request with no `Host`, or an empty one, is given `localhost`.
+ */
+function request_url(incoming: IncomingMessage): string | undefined {
   const encrypted = (incoming.socket as { encrypted?: boolean }).encrypted;
-  const host = incoming.headers.host ?? "localhost";
-  return `${encrypted ? "https" : "http"}://${host}${incoming.url ?? "/"}`;
+  const host = incoming.headers.host || "localhost";
+  if (!HOST.test(host)) {
+    return undefined;
+  }
+  const url = `${encrypted ? "https" : "http"}://${host}${incoming.url ?? "/"}`;
+  // What the pattern lets through and a URL does not: a port above 65535, an
+  // address such as `1.2.3.999`.
+  return URL.canParse(url) ? url : undefined;
+}
+
+/** The answer to a request whose `Host` header is not a host. */
+function bad_host(): Response {
+  return new Response("Bad Request", { status: 400 });
 }
 
 /** The headers of a Node.js request, repeated ones included. */

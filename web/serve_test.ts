@@ -459,6 +459,67 @@ served("serve_node", () => {
     }
   });
 
+  it("answers 400 when the Host header is not a host", async () => {
+    const net = await import("node:net");
+    /** Send one request with a `Host` header, and give the status line. */
+    const ask = (port: number, host: string) =>
+      new Promise<string>((resolve, reject) => {
+        const socket = net.connect(port, "127.0.0.1");
+        let answer = "";
+        socket.setEncoding("latin1");
+        socket.on("data", (chunk: string) => answer += chunk);
+        socket.on("error", reject);
+        socket.on("close", () => resolve(answer.split("\r\n")[0]!));
+        socket.on("connect", () =>
+          socket.write(
+            `GET /public?a=1 HTTP/1.1\r\nHost: ${host}\r\n` +
+              "Connection: close\r\n\r\n",
+          ));
+      });
+    const seen: string[] = [];
+    const server = await serve_node(
+      (req) => {
+        seen.push(req.url);
+        return new Response("ok");
+      },
+      0,
+      "127.0.0.1",
+    );
+    try {
+      const { output } = await capture(async () => {
+        const forged = [
+          "localhost/admin?", // would answer `/admin`
+          "localhost#",
+          "user@localhost",
+          "a b",
+          "[",
+          "localhost:99999",
+          "1.2.3.999",
+        ];
+        for (const host of forged) {
+          assert.equal(
+            await ask(server.port, host),
+            "HTTP/1.1 400 Bad Request",
+          );
+        }
+        assert.deepEqual(seen, []);
+        const hosts = ["example.com", "example.com:8080", "[::1]:3000", ""];
+        for (const host of hosts) {
+          assert.equal(await ask(server.port, host), "HTTP/1.1 200 OK");
+        }
+      });
+      assert.deepEqual(seen, [
+        "http://example.com/public?a=1",
+        "http://example.com:8080/public?a=1",
+        "http://[::1]:3000/public?a=1",
+        "http://localhost/public?a=1",
+      ]);
+      assert.deepEqual(output.error, []); // nothing to log: it is the client's
+    } finally {
+      await server.close();
+    }
+  });
+
   it("rejects when the port is taken", async () => {
     const first = await serve_node(() => new Response("1"), 0, "127.0.0.1");
     try {

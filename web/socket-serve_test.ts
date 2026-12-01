@@ -734,6 +734,12 @@ served(`a socket, served on ${RUNTIME}`, () => {
           /^HTTP\/1\.1 404 Not Found/,
           /connection: close/,
         ],
+        [
+          // a Host header that is not a host is not made part of the URL
+          handshake("/lobby").replace("Host: localhost", "Host: x/chat"),
+          /^HTTP\/1\.1 400 Bad Request/,
+          /connection: close/,
+        ],
       ];
       for (const [request, status, header] of cases) {
         const connection = await raw(server, request);

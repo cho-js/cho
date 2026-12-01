@@ -1254,6 +1254,13 @@ connection to a WebSocket.
 | `closeTimeout` | none                  | how long closing waits for the requests in flight, in milliseconds |
 | `maxPayload`   | 1 MiB                 | the bytes a message of a WebSocket can hold                        |
 
+**The URL of a request on Node.js.** The bridge makes the URL of the `Request`
+of the `Host` header and the path of the request. A `Host` header that is not a
+host with an optional port (RFC 9110, section 7.2), such as `localhost/admin?`,
+is not made part of the URL: the request is answered `400`, and the application
+does not see it. This holds for a request that asks for an upgrade too. A
+request with no `Host`, or an empty one, is given `localhost`.
+
 **Who upgrades a connection.** A route marked with `@Ws` (section 3.5) accepts
 or refuses; the code that holds the connection upgrades it. What that code needs
 differs by runtime, so it is not in the handler of the route:
