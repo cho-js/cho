@@ -613,10 +613,11 @@ The middleware MUST call `next()`. It MUST pass the response on as it is when
 one of these holds:
 
 - the runtime has no `CompressionStream`;
-- the request has no encoding (section 12.2);
 - the method of the request is `HEAD`;
 - the response has no body;
 - the response has a `Content-Encoding` header: it is compressed already;
+- the response is a part of a body: its status is `206`, or it has a
+  `Content-Range` header, which counts the bytes as they are;
 - the response is an event stream (section 2.5);
 - the `Content-Type` of the response is not a text type (below);
 - the `Cache-Control` of the response has `no-transform`;
@@ -633,14 +634,20 @@ starts with `text/`, `application/json`, `application/javascript`,
 
 ### 12.4 Compressing
 
-Otherwise the response that goes on has the same status and the same headers,
-and:
+Otherwise the answer depends on the `Accept-Encoding` of the request, and a
+cache has to know: `Vary` gets `Accept-Encoding`, appended to what is there,
+unless it names `Accept-Encoding` or `*` already.
+
+When the request has no encoding (section 12.2), nothing else changes: the
+status, the other headers and the body are the ones of the response.
+
+When it has one, the response that goes on has the same status and the same
+headers, and:
 
 - its body is the body of the response, compressed **as a stream**: a streamed
   response stays streamed, and nothing is read whole;
 - `Content-Encoding` is the encoding;
 - `Content-Length` is removed;
-- `Vary` gets `Accept-Encoding`, appended to what is there;
 - a strong `ETag` becomes a weak one (`W/`): the bytes changed.
 
 ## 13. Public API

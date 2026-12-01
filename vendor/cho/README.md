@@ -324,7 +324,10 @@ compress(); // or compress({ threshold: 4096 })
 - The body is compressed as a stream, so a streamed response stays streamed.
 - A stream of server-sent events (an `@Sse` handler) is never compressed: its
   events go out as they come.
-- `Vary: Accept-Encoding` is added, and a strong `ETag` becomes a weak one.
+- A part of a body (`206`, or a `Content-Range` header) is never compressed.
+- `Vary: Accept-Encoding` is added to a response that can be compressed, also
+  for the client that gets it as it is: a cache keeps the two apart. A strong
+  `ETag` of a compressed response becomes a weak one.
 - It uses the standard `CompressionStream`; on a runtime without it, the
   middleware changes nothing. There is no Brotli.
 

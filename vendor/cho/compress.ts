@@ -32,6 +32,14 @@ function media_type(content_type: string | null): string {
   return (content_type ?? "").split(";")[0]!.trim();
 }
 
+/** Whether a `Vary` header names `Accept-Encoding` already, or everything. */
+function varies_on_encoding(vary: string | null): boolean {
+  return (vary ?? "").split(",").some((name) => {
+    const field = name.trim().toLowerCase();
+    return field === "accept-encoding" || field === "*";
+  });
+}
+
 /** The encoding to use for a request, from its `Accept-Encoding`, if any. */
 function pick_encoding(accept: string | null): "gzip" | "deflate" | undefined {
   if (accept === null) {
@@ -87,13 +95,14 @@ export function compress(options: CompressOptions = {}): ChoWebMiddlewareFn {
   return async (ctx, next) => {
     const response = await next();
     const { headers } = response;
-    const encoding = pick_encoding(ctx.req.headers.get("accept-encoding"));
     const length = headers.get("content-length");
     if (
       typeof CompressionStream !== "function" ||
-      encoding === undefined ||
       response.body === null ||
       ctx.req.method === "HEAD" ||
+      // A part of a body: its `Content-Range` counts the bytes as they are.
+      response.status === 206 ||
+      headers.has("content-range") ||
       headers.has("content-encoding") ||
       // Compressed events would wait for the compressor to fill a block.
       is_event_stream(response) ||
@@ -103,13 +112,23 @@ export function compress(options: CompressOptions = {}): ChoWebMiddlewareFn {
     ) {
       return response;
     }
+    // From here the answer depends on `Accept-Encoding`: a cache is told so,
+    // also for the client that gets the body as it is.
+    const encoding = pick_encoding(ctx.req.headers.get("accept-encoding"));
     const compressed = new Response(
-      response.body.pipeThrough(new CompressionStream(encoding)),
+      encoding === undefined
+        ? response.body
+        : response.body.pipeThrough(new CompressionStream(encoding)),
       response,
     );
+    if (!varies_on_encoding(compressed.headers.get("vary"))) {
+      compressed.headers.append("vary", "Accept-Encoding");
+    }
+    if (encoding === undefined) {
+      return compressed;
+    }
     compressed.headers.set("content-encoding", encoding);
     compressed.headers.delete("content-length");
-    compressed.headers.append("vary", "Accept-Encoding");
     // The bytes changed: a strong tag of the original no longer holds.
     const tag = compressed.headers.get("etag");
     if (tag !== null && !tag.startsWith("W/")) {

@@ -104,6 +104,24 @@ suite("compress", () => {
         })],
       ["no body", accepting("gzip"), () => new Response(null, { status: 204 })],
       ["a HEAD request", { method: "HEAD", ...accepting("gzip") }, json()],
+      [
+        "a part of a body",
+        accepting("gzip"),
+        () =>
+          new Response(BODY, {
+            status: 206,
+            headers: {
+              "content-type": "application/json",
+              "content-range": `bytes 0-${BODY.length - 1}/${BODY.length}`,
+            },
+          }),
+      ],
+    ];
+    // The ones another client would get compressed: a cache is told so.
+    const varied = [
+      "no Accept-Encoding",
+      "an encoding it does not have",
+      "everything refused",
     ];
     for (const [name, init, answer] of untouched) {
       const { response } = await run(compress(), init, answer);
@@ -114,7 +132,14 @@ suite("compress", () => {
         }[name] ?? "none",
         name,
       );
-      assert.equal(response.headers.get("vary"), null, name);
+      assert.equal(
+        response.headers.get("vary"),
+        varied.includes(name) ? "Accept-Encoding" : null,
+        name,
+      );
+      if (name === "a part of a body" || varied.includes(name)) {
+        assert.equal(await response.text(), BODY, name);
+      }
     }
   });
 
@@ -183,6 +208,14 @@ suite("compress", () => {
       json({ etag: 'W/"abc"' }),
     );
     assert.equal(weak.response.headers.get("etag"), 'W/"abc"');
+    // a Vary that names the header already, or everything, is left as it is
+    for (const vary of ["accept-encoding, Origin", "*"]) {
+      const named = await run(compress(), accepting("gzip"), json({ vary }));
+      assert.equal(named.response.headers.get("vary"), vary);
+    }
+    // an ETag is as it was for the client that gets the body as it is
+    const plain = await run(compress(), {}, json({ etag: '"abc"' }));
+    assert.equal(plain.response.headers.get("etag"), '"abc"');
   });
 
   it("needs a whole number of bytes as threshold", () => {
