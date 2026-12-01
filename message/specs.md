@@ -362,9 +362,11 @@ validator (section 3.5); anything else throws when the function is called. A
 validator is the last argument.
 
 - **`Value()`** is `undefined` for a message with no value, and `Value("name")`
-  is `undefined` when the value has no such property, or is not an object. The
-  value is parsed once for a message, whatever the number of `Value` arguments.
-  A value that is not JSON fails the message (section 3.5 says how).
+  is `undefined` when the value has no such property, or is not an object. A
+  property is one the value has itself: `Value("constructor")` is `undefined`
+  for a value without that key. The value is parsed once for a message, whatever
+  the number of `Value` arguments. A value that is not JSON fails the message
+  (section 3.5 says how).
 - **There is no argument for the text or the bytes** of the value: `ctx.text()`
   and `ctx.value` give them.
 - **`Header("name")`** looks the name up as the broker gave it, in the same
