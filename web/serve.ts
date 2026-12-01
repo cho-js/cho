@@ -1029,9 +1029,13 @@ export async function serve_on(
   if (signal?.aborted) {
     await server.close();
   } else {
-    signal?.addEventListener("abort", () => void server.close(), {
-      once: true,
-    });
+    // Nobody awaits this close: one that fails is logged, not left as an
+    // unhandled rejection. `server.close()` gives the same failure to who asks.
+    const close_on_abort = () =>
+      void server.close().catch((error) =>
+        console.error("serve(): the server did not close:", error)
+      );
+    signal?.addEventListener("abort", close_on_abort, { once: true });
   }
   return server;
 }

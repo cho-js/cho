@@ -1254,13 +1254,13 @@ It takes the application, or a `fetch`-style handler alone, such as
 `app.handler`: `serve(app.handler)`. With a handler alone the server upgrades no
 connection to a WebSocket.
 
-| Option         | Default               | Use                                                                |
-| -------------- | --------------------- | ------------------------------------------------------------------ |
-| `port`         | `3000`                | the port; `0` picks a free one                                     |
-| `hostname`     | the runtime's default | the host name or address to listen on                              |
-| `signal`       | none                  | an `AbortSignal` that closes the server                            |
-| `closeTimeout` | none                  | how long closing waits for the requests in flight, in milliseconds |
-| `maxPayload`   | 1 MiB                 | the bytes a message of a WebSocket can hold                        |
+| Option         | Default               | Use                                                                   |
+| -------------- | --------------------- | --------------------------------------------------------------------- |
+| `port`         | `3000`                | the port; `0` picks a free one                                        |
+| `hostname`     | the runtime's default | the host name or address to listen on                                 |
+| `signal`       | none                  | an `AbortSignal` that closes the server; a close that fails is logged |
+| `closeTimeout` | none                  | how long closing waits for the requests in flight, in milliseconds    |
+| `maxPayload`   | 1 MiB                 | the bytes a message of a WebSocket can hold                           |
 
 **The URL of a request on Node.js.** The bridge makes the URL of the `Request`
 of the `Host` header and the path of the request. A `Host` header that is not a
