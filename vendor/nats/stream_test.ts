@@ -921,7 +921,7 @@ describe("StreamReader: concurrency", () => {
 });
 
 describe("StreamReader: stopping", () => {
-  it("waits for the message in hand, acknowledges it, and leaves the next", async () => {
+  it("waits for the message in hand, acknowledges it, and gives the next back", async () => {
     const gate = deferred();
     const { pump, connection, jetstream } = pump_of([
       route("orders.created", async () => {
@@ -932,6 +932,7 @@ describe("StreamReader: stopping", () => {
     const feed = jetstream.of("orders.created");
     const in_hand = message("a");
     const waiting = message("b", { seq: 2 });
+    const late = message("c", { seq: 3 });
     feed.push(in_hand, waiting);
     await new Promise((resolve) => setTimeout(resolve, 5));
     let stopped = false;
@@ -943,9 +944,55 @@ describe("StreamReader: stopping", () => {
     gate.resolve();
     await stopping;
     assert.deepEqual(in_hand.settled, ["ack"]);
-    // Not handled, and not acknowledged: JetStream delivers it again.
-    assert.deepEqual(waiting.settled, []);
+    // Not handled: given back with no delay, so JetStream delivers it again
+    // at once, and does not wait for `ackWait`.
+    assert.deepEqual(waiting.settled, ["nak undefined"]);
+    // the adapter reads no more than the client held
+    feed.push(late);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(late.settled, []);
     assert.equal(connection.drained, 1);
+  });
+
+  it("gives back every message the client held, when it handles several at once", async () => {
+    const gate = deferred();
+    const handled: string[] = [];
+    const { pump, jetstream, lines } = pump_of(
+      [
+        route("orders.created", async (text) => {
+          handled.push(text);
+          await gate.promise;
+        }),
+      ],
+      undefined,
+      {},
+      { concurrency: 2 },
+    );
+    await pump.start();
+    const feed = jetstream.of("orders.created");
+    const messages = ["a", "b", "c", "d"].map((value, i) =>
+      message(value, { seq: i + 1 })
+    );
+    // the connection is gone for one of them: it is said, and nothing more
+    messages[3]!.nak = () => {
+      throw new Error("connection closed");
+    };
+    feed.push(...messages);
+    await until(() => handled.length === 2);
+    const stopping = pump.stop();
+    gate.resolve();
+    await stopping;
+    assert.deepEqual(handled, ["a", "b"]);
+    assert.deepEqual(messages.map((one) => one.settled), [
+      ["ack"],
+      ["ack"],
+      ["nak undefined"],
+      [],
+    ]);
+    assert.match(
+      lines.join("\n"),
+      /cannot give orders\.created@4 back to the consumer "group_orders_created": connection closed/,
+    );
   });
 
   it("goes on stopping when a consumer fails to close", async () => {

@@ -409,8 +409,8 @@ export class StreamReader {
 
   /**
    * Ask for no more messages, and wait for the ones in hand. A message that
-   * was received and not handled yet is not acknowledged: JetStream delivers
-   * it again.
+   * was received and not handled yet is given back (`nak`): JetStream
+   * delivers it again at once, to another instance.
    */
   async stop(): Promise<void> {
     await Promise.all(this.#readings.map(async (reading) => {
@@ -436,10 +436,20 @@ export class StreamReader {
     const active = new Set<Promise<void>>();
     let failure: unknown;
     let failed = false;
+    // The messages the client holds when the adapter stops: at most as many
+    // as it asked for at once.
+    let returned = 0;
     try {
       for await (const message of messages) {
         if (this.#stopping()) {
-          break; // not acknowledged: delivered again
+          // Not handled. It is given back, so that the server delivers it
+          // again at once, to another instance: left alone, it would wait
+          // for the whole `ackWait`, and hold a place of the consumer.
+          this.#give_back(reading, message);
+          if (++returned >= concurrency) {
+            break;
+          }
+          continue;
         }
         const done = this.#handle(reading, message).then(() => {
           active.delete(done);
@@ -466,6 +476,19 @@ export class StreamReader {
         failed ? { cause: failure } : undefined,
       ),
     );
+  }
+
+  /** Give a message that was not handled back to the server. */
+  #give_back(reading: Reading, message: JetStreamMessageLike): void {
+    try {
+      message.nak();
+    } catch (error) {
+      // The connection is gone: the server delivers it after `ackWait`.
+      this.#settings.log.error(
+        `cannot give ${reading.route.topic}@${message.seq} back to the consumer "${reading.consumer}":`,
+        error,
+      );
+    }
   }
 
   /** Handle one message, and settle it. It never rejects. */
