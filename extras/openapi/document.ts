@@ -412,6 +412,8 @@ export function openApiDocument(
   }
 
   const paths: OpenApiDocument["paths"] = {};
+  /** The first path of each shape: a path with its parameters unnamed. */
+  const shapes = new Map<string, { path: string; params: string[] }>();
   const ids = new Map<string, string>();
   const { graph } = app;
   for (const feature of graph.features) {
@@ -477,7 +479,25 @@ export function openApiDocument(
           ...read_arguments(source, path_params, schemas),
           responses: read_responses(source, schemas),
         };
-        (paths[path] ??= {})[verb] = operation;
+        // OpenAPI has one path item for a path, whatever its parameters are
+        // named: `/users/{id}` and `/users/{userId}` are one path. The
+        // handlers of such a path share the item of the first, and their
+        // path parameters take its names.
+        const shape = segments
+          .map((segment) => segment.startsWith(":") ? "{}" : segment)
+          .join("/");
+        const first = shapes.get(shape);
+        if (first === undefined) {
+          shapes.set(shape, { path, params: path_params });
+        } else if (first.path !== path) {
+          for (const parameter of operation.parameters ?? []) {
+            if (parameter.in === "path") {
+              parameter.name = first
+                .params[path_params.indexOf(parameter.name)]!;
+            }
+          }
+        }
+        (paths[first?.path ?? path] ??= {})[verb] = operation;
       }
     }
   }
