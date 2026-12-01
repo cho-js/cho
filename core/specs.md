@@ -282,6 +282,10 @@ that is given does not change.
   middlewares and its error handler. What is given comes after: the imports
   after its imports, the providers after its providers. An import the module
   already has is not added again.
+- **In the new module, the class it is made from names the new module.** A
+  provider or a controller of the module that injects the module class gets the
+  instance of the new one. The same holds for a module made from a module that
+  was made by `configure`.
 - **A provider given for a token the module already provides replaces it**: the
   provider of the module is left out of the new one, so a placeholder never
   runs. Two providers given for one token are still a mistake

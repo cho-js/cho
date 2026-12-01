@@ -521,6 +521,7 @@ describe("build_dependency_graph", () => {
         exports: [],
         providers: [],
         controllers: [],
+        madeFrom: [],
         middlewares: [],
         errorHandler: undefined,
         provider: value(ctr),

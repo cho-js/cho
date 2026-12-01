@@ -315,6 +315,27 @@ describe("configure: the identity of the new module", () => {
     const injector = new Injector(app_of(Configured));
     assert.ok(await injector.resolve(Configured) instanceof Self);
   });
+
+  it("gives the new module to what injects the module it is made from", async () => {
+    class Lib {}
+    class Registry {
+      constructor(readonly lib: Lib) {}
+    }
+    Injectable([Lib])(Registry);
+    Module({ providers: [Registry], exports: [Registry] })(Lib);
+    const First = configure(Lib, { name: "First" });
+    const Second = configure(First, { name: "Second" });
+
+    for (const made of [First, Second]) {
+      const injector = new Injector(app_of(made));
+      const registry = await injector.resolve(Registry);
+      assert.equal(registry.lib, await injector.resolve(made, made));
+      assert.ok(registry.lib instanceof made);
+    }
+    // The module that is given still works, and is not changed.
+    const injector = new Injector(app_of(Lib));
+    assert.equal((await injector.resolve(Registry)).lib.constructor, Lib);
+  });
 });
 
 describe("configure: what it refuses", () => {
