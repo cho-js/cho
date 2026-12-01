@@ -366,7 +366,9 @@ script writes names with `textContent`, and Cytoscape.js draws them on a canvas.
 - The options are checked before anything is mounted. The route is checked by
   `app.mount`, and has its errors.
 - It is for development: the page shows the structure of the application to
-  whoever can reach the route.
+  whoever can reach the route. When it is called with no `middlewares` where the
+  environment variable `NODE_ENV` is `production`, it writes one line to
+  `console.error` that says so, and mounts the routes all the same.
 
 The application is typed by what is used of it (`ChoDevWebApplication`): its
 injector, and `mount`. The package does not import `@chojs/web`.

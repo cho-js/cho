@@ -5,6 +5,7 @@
  * @module
  */
 
+import { env } from "@chojs/core/utils";
 import { read } from "./inspect.ts";
 import {
   assert_page_options,
@@ -71,7 +72,8 @@ const OPTIONS = [...PAGE_OPTIONS, "middlewares", "route"].sort();
  *   of the options.
  * - It is for development. The page shows the structure of the application to
  *   whoever can reach the route: do not mount it in production, or give it an
- *   authentication.
+ *   authentication. Mounted with no middleware where `NODE_ENV` is
+ *   `production`, it says so on `console.error`, once for each call.
  *
  * @param app The application, created.
  * @param options `route`, `middlewares`, and the options of the page.
@@ -120,4 +122,11 @@ export function devRoutes<Middleware>(
       new Response(json, { headers: { "content-type": "application/json" } }),
     { ...mount_options, name: "dev graph model" },
   );
+  // The two routes are outside the middlewares of the application: an
+  // application that is guarded by one still shows its graph to everyone.
+  if (!middlewares?.length && env("NODE_ENV") === "production") {
+    console.error(
+      `devRoutes(): GET /${base} and GET /${json_route} show the modules, the providers and the routes of the application to whoever can reach them, in production (NODE_ENV). No middleware of the application runs for them: give them an authentication with the "middlewares" option, or do not mount them here.`,
+    );
+  }
 }

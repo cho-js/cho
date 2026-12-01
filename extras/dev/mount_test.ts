@@ -9,7 +9,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { isChoError } from "@chojs/core";
 import type { ChoWebMiddlewareFn } from "@chojs/web";
-import { loose } from "@chojs/core/utils/test_utils";
+import { capture, loose, with_env } from "@chojs/core/utils/test_utils";
 import { inspect } from "./inspect.ts";
 import { devRoutes } from "./mount.ts";
 import { send, shop, web_app } from "./testing.ts";
@@ -99,6 +99,32 @@ describe("devRoutes", () => {
     );
     assert.equal(allowed.status, 200);
     await app.close();
+  });
+
+  it("says that the routes are open, when it is mounted in production with no middleware", async () => {
+    /** What `devRoutes` writes to `console.error`, with a `NODE_ENV`. */
+    const said = async (
+      node_env: string | undefined,
+      options: Parameters<typeof devRoutes>[1] = {},
+    ) => {
+      const app = await web_app(shop().App);
+      const { output } = await capture(() =>
+        with_env({ NODE_ENV: node_env }, () => devRoutes(app, options))
+      );
+      await app.close();
+      return output.error;
+    };
+    const [warning, ...more] = await said("production", { route: "internal" });
+    assert.match(
+      String(warning),
+      /^devRoutes\(\): GET \/internal and GET \/internal\/graph\.json show the modules, the providers and the routes of the application to whoever can reach them, in production \(NODE_ENV\)\./,
+    );
+    assert.deepEqual(more, []);
+    // not in development, and not when the routes have a middleware
+    assert.deepEqual(await said(undefined), []);
+    assert.deepEqual(await said("development"), []);
+    const guard: ChoWebMiddlewareFn = (_ctx, next) => next();
+    assert.deepEqual(await said("production", { middlewares: [guard] }), []);
   });
 
   it("refuses an option it does not know, before anything is mounted", async () => {
