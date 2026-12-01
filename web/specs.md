@@ -265,6 +265,9 @@ nothing to await:
   handler that declares one must not read `ctx.req` itself.
 - A body that cannot be parsed (invalid JSON) fails the request (section 3.2
   says how it is answered).
+- **The body is read whole, whatever its size.** Nothing here sets a limit: use
+  `bodyLimit` of `@chojs/vendor-cho` on the routes that take a body, or the
+  limit of the proxy in front of the application.
 
 **Your own arguments.** An argument is also any function `(ctx) => value`, which
 can be `async`: it is what the five functions return. It is the way to declare
