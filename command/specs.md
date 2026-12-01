@@ -305,7 +305,8 @@ Deno.exit(code);
 ```
 
 After `close()`, `run()` prints `Error: The injector is disposed` and resolves
-to `1`.
+to `1`, for a command that ran before `close()` as for one that did not: no
+method runs on disposed instances.
 
 ### 4.2 `run(argv)`
 

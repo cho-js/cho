@@ -210,11 +210,22 @@ export function command_pipeline(
     );
   };
 
+  /**
+   * The chain of this run. It rejects once the injector is disposed, also
+   * when the chain was created by a run before: its instances are disposed.
+   */
+  const ready = async () => {
+    if (chain) {
+      await injector.resolve(node.token, owner);
+    }
+    return await (chain ??= build());
+  };
+
   return {
     async run(ctx) {
       const done = log.start();
       try {
-        const code = exit_code(await (await (chain ??= build()))(ctx), 0);
+        const code = exit_code(await (await ready())(ctx), 0);
         done(`${ctx.command} (${name}) exited ${code}`);
         return code;
       } catch (error) {

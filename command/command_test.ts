@@ -861,6 +861,18 @@ describe("ChoCommand, closing and overrides", () => {
     assert.deepEqual(output.error, ["Error: The injector is disposed"]);
   });
 
+  it("fails a run after close() the same, for a command that ran before", async () => {
+    const app = ChoCommand.create(db_app([]).App);
+    const before = await capture(() => app.run(["name"]));
+    assert.deepEqual([before.result, before.output.log], [0, ["real"]]);
+    await app.close();
+    const { result, output } = await capture(() => app.run(["name"]));
+    // the method does not run on disposed instances
+    assert.equal(result, 1);
+    assert.deepEqual(output.log, []);
+    assert.deepEqual(output.error, ["Error: The injector is disposed"]);
+  });
+
   it("replaces providers with the overrides option", async () => {
     const { App, Db } = db_app([]);
     const app = ChoCommand.create(App, {
