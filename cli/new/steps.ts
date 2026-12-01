@@ -170,13 +170,19 @@ export function print_dry_run(
 }
 
 /**
+ * The signals `cho` passes to the program it runs: the ones that ask `cho`
+ * alone to end, from a supervisor or from a terminal that closed.
+ */
+const PASSED_SIGNALS = ["SIGTERM", "SIGHUP"] as const;
+
+/**
  * Run a program in a folder, on the terminal of `cho`, and wait for it to
  * end: its input, its output and its error output are those of `cho`.
  *
  * Ctrl+C in a terminal goes to the program and to `cho` alike. `cho` ignores
  * it while the program runs: the program ends as it chooses, a server by
  * closing, and `cho` ends after it, with its exit code. A request to end
- * `cho` alone (`SIGTERM`) is passed to the program.
+ * `cho` alone (`SIGTERM`, `SIGHUP`) is passed to the program.
  *
  * @param program The program.
  * @param args Its arguments, each as it is: none is split, or read by a
@@ -202,12 +208,20 @@ export function run_program(
       shell: plan.shell,
     });
     const ignore = () => {};
-    const pass = () => void child.kill("SIGTERM");
     process.on("SIGINT", ignore);
-    process.on("SIGTERM", pass);
+    // A request to end `cho` alone would leave the program running.
+    const passed = PASSED_SIGNALS.map((signal) => {
+      const pass = () => void child.kill(signal);
+      try {
+        process.on(signal, pass);
+      } catch {
+        // a system that has no such signal to listen to
+      }
+      return [signal, pass] as const;
+    });
     const done = () => {
       process.off("SIGINT", ignore);
-      process.off("SIGTERM", pass);
+      passed.forEach(([signal, pass]) => process.off(signal, pass));
     };
     child.once("error", (cause) => {
       done();

@@ -164,6 +164,20 @@ describe("run_program", () => {
       );
     }));
 
+  // The program asks its parent, this process, to end: the request comes
+  // back to it. Without that, the signal would end the tests.
+  for (const [signal, code] of [["TERM", 7], ["HUP", 8]] as const) {
+    it(`passes SIG${signal} to the program`, {
+      skip: process.platform === "win32",
+    }, () =>
+      with_folder(async (folder) => {
+        const script =
+          `trap 'exit ${code}' ${signal}; kill -${signal} $PPID; ` +
+          "i=0; while [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; exit 1";
+        assert.equal(await run_program("sh", ["-c", script], folder), code);
+      }));
+  }
+
   it("rejects for a program that is not installed: CHO_CLI_NOT_STARTED", () =>
     with_folder(async (folder) => {
       await assert.rejects(

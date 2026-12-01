@@ -697,7 +697,8 @@ checked, and it is served.
   `cho`: a tool that asks a question asks it in the terminal.
 - **Ctrl+C** reaches the project and `cho` alike. `cho` ignores it while the
   project runs, and ends after it: a server closes as it chooses. A request to
-  end `cho` alone (`SIGTERM`) is passed to the project.
+  end `cho` alone (`SIGTERM`, or `SIGHUP` when its terminal closed) is passed to
+  the project, and `cho` ends after it.
 - **The exit code is the one of the project.** For a project that a signal
   ended, it is 128 and the number of the signal.
 - **No shell reads the command.** The runtime is started with its arguments as
