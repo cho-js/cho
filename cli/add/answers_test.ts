@@ -197,6 +197,14 @@ describe("name_problem", () => {
       undefined,
     );
   });
+
+  it("takes a name every object has for a free one", () => {
+    const { tree, workspace: read } = workspace();
+    assert.equal(
+      name_problem("constructor", read, tree, { type: "library" }),
+      undefined,
+    );
+  });
 });
 
 describe("folder_of", () => {

@@ -50,7 +50,10 @@ export function application_of(
   config: ChoConfig,
   name: string,
 ): ChoApplication {
-  const project = config.projects[name];
+  // Its own names only: every object has a `constructor`.
+  const project = Object.hasOwn(config.projects, name)
+    ? config.projects[name]
+    : undefined;
   if (project === undefined) {
     const names = Object.keys(config.projects);
     throw cli_error(
@@ -148,7 +151,7 @@ export async function ask_answers(
   if (project === undefined) {
     // the application the current folder is in, when it is in one
     const here = project_at(config, inside);
-    const proposed = here !== undefined && here in applications
+    const proposed = here !== undefined && Object.hasOwn(applications, here)
       ? here
       : undefined;
     if (names.length === 1) {

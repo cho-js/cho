@@ -72,7 +72,8 @@ export function name_problem(
   tree: Tree,
   choice: ProjectChoice,
 ): NameProblem | undefined {
-  if (name in workspace.config.projects) {
+  // Its own names only: every object has a `constructor`.
+  if (Object.hasOwn(workspace.config.projects, name)) {
     return {
       code: "CHO_CLI_PROJECT_EXISTS",
       mistake: `The workspace has a project named ${name} already`,
