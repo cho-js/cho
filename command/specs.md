@@ -512,7 +512,8 @@ section 4.4 either way.
 the flags the command declares (section 3.3), then the two reserved flags. A
 declared flag is shown with its other names, how it is written (`<value>` for a
 `string`, `<value>...` for a `collect`, `--[no-]name` for a `negatable`), its
-`describe` text and its default:
+`describe` text and its default. A flag that `negatable` alone declares is
+listed too, with no value:
 
 ```
 Options:

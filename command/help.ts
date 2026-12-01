@@ -55,7 +55,8 @@ function rows(entries: [string, string | undefined][]): string[] {
  *
  * - a `boolean` flag: `--force`, or `--[no-]color` when it is negatable;
  * - a `string` flag: `--mode <value>`;
- * - a `collect` flag: `--exclude <value>...`.
+ * - a `collect` flag: `--exclude <value>...`;
+ * - a flag `negatable` alone declares: `--[no-]color`, with no value.
  *
  * A flag only named in `alias`, `default` or `describe` is not listed.
  */
@@ -82,15 +83,18 @@ function flag_rows(flags: CommandFlags): [string, string | undefined][] {
       ...(flags.boolean ?? []),
       ...(flags.string ?? []),
       ...(flags.collect ?? []),
+      // `--no-color` is declared by `negatable` alone: it is a flag too
+      ...(flags.negatable ?? []),
     ]),
   ];
   return listed.map((flag) => {
     const names = names_of(flag)
       .map((name) => dashed(name, negatable.has(flag)))
       .join(", ");
+    const takes_value = new Set(flags.string ?? []).has(flag);
     const value = collect.has(flag)
       ? " <value>..."
-      : boolean.has(flag)
+      : boolean.has(flag) || (negatable.has(flag) && !takes_value)
       ? ""
       : " <value>";
     const fallback = flags.default?.[flag];
