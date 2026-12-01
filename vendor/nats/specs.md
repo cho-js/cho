@@ -215,7 +215,13 @@ Notes:
   `_` (`shop_orders_created`): the instances of an application share the
   consumer, and a message goes to one of them. The consumer is made, or changed
   to what the options say, on each start: `ack_policy: explicit`,
-  `filter_subject`, `ack_wait`, `max_ack_pending`, and no `max_deliver`. Two
+  `filter_subject`, `ack_wait`, `max_ack_pending`, and no `max_deliver`. The
+  adapter sets no `deliver_policy`, so a consumer that is new has the default of
+  JetStream, `all`: it reads its stream from the first message the stream holds.
+  A route that is new, or an application with a new `queue`, handles what was
+  published before it existed. This is the other way round from the Kafka
+  adapter, where a group that is new starts at the end (`from:
+  "latest"`). Two
   topics of one application that give the same name (`a.b_c` and `a_b.c`) are
   refused (`CHO_NATS_DUPLICATE_CONSUMER`).
 - **32, 40.** A message that waits for its retry is still one the consumer has
@@ -310,6 +316,12 @@ application is created, and uses the connection of the application.
   NATS service and this adapter answer: `request` rejects with a `ReplyError` of
   its code (`500` when it has none, or one that is not a number) and its
   description (`Error` when it has none).
+- **A subject of a stream is not one to ask.** JetStream answers a message that
+  has a reply subject itself, with its acknowledgement of the message
+  (`{"stream":"ORDERS","seq":7}`), and the handler of a route of a stream
+  answers nobody (decision 38). So `request` would resolve with that
+  acknowledgement as the reply. `publish` is what a subject of a stream takes.
+  The sender does not know the streams, and does not refuse such a request.
 - **Nobody listens**: `CHO_MESSAGE_NO_RESPONDERS`. **No reply in time**:
   `CHO_MESSAGE_REQUEST_TIMEOUT`. Both have the error of the client as `cause`,
   and are recognized by its name, so that the error of another copy of nats.js
