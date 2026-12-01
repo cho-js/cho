@@ -356,6 +356,19 @@ describe("finding the command", () => {
     assert.deepEqual(args._, ["a"]);
     assert.equal(actions.parse(["--force"]).route, "");
   });
+
+  it("takes no command from the words after --", () => {
+    const named = actions.parse(["--", "copy", "a"]);
+    assert.equal(named.route, "");
+    assert.deepEqual(named.args._, ["copy", "a"]);
+    const unknown = actions.parse(["-v", "--", "nope"]);
+    assert.equal(unknown.route, "");
+    assert.deepEqual(unknown.args._, ["nope"]);
+    // a positional before -- is still the route
+    const before = actions.parse(["nope", "--", "copy"]);
+    assert.equal(before.route, "nope");
+    assert.deepEqual(before.args._, ["copy"]);
+  });
 });
 
 describe("a flag right before the command name", () => {

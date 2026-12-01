@@ -304,7 +304,7 @@ function value_flags(options: ParserOptions = {}): Set<string> {
  * and the command's flags. A flag right before the command name has no value
  * (`-v ls dir` gives `v: true` and `_: ["dir"]`). When no word names a command, the whole line is
  * parsed with the application's options: the route is the first positional
- * (`""` when there is none), removed from `_`.
+ * before `--` (`""` when there is none), removed from `_`.
  */
 export class ChoActionsParser implements ChoArgsParser {
   /** The flags each command declares, by command name. */
@@ -380,8 +380,16 @@ export class ChoActionsParser implements ChoArgsParser {
       return { ...parse(rest, with_flags(options, flags)), route };
     }
     const { args, help, version } = parse(argv, options);
+    // A word after `--` is never the command: the route is a positional
+    // that comes before it.
+    const dashes = argv.indexOf("--");
+    const before = dashes === -1
+      ? args._.length
+      : parse(argv.slice(0, dashes), options).args._.length;
+    if (before === 0) {
+      return { args, route: "", help, version };
+    }
     const [first, ...rest] = args._;
-    const route = first === undefined ? "" : String(first);
-    return { args: { ...args, _: rest }, route, help, version };
+    return { args: { ...args, _: rest }, route: String(first), help, version };
   }
 }

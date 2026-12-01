@@ -271,13 +271,14 @@ and the rest is parsed with the application's options and the command's flags.
 | `--force copy a`   | `copy` | `force: true`: a command's flag can come before it     |
 | `--config ls copy` | `copy` | `config: "ls"`, once the application declares `config` |
 | `copy -- ls`       | `copy` | `_: ["ls"]`                                            |
+| `-- copy a`        | none   | `_: ["copy", "a"]`: a word after `--` is no command    |
 
 Only a word after a flag the **application** declares as `string` or `collect`
 is known to be a value before the command is found; the value of any other flag
 that happens to be an action name is taken as the command.
 
-When no word names an action, the route is the first positional: it is reported
-as an unknown action (section 4.2), or there is none.
+When no word names an action, the route is the first positional before `--`: it
+is reported as an unknown action (section 4.2), or there is none.
 
 ## 4. Running the application
 
