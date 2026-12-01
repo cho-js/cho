@@ -702,9 +702,15 @@ checked, and it is served.
   ended, it is 128 and the number of the signal.
 - **No shell reads the command.** The runtime is started with its arguments as
   they are: one with a space stays one. The exception is `npx` on Windows, which
-  is a script (`npx.cmd`) that only a shell runs: there an argument that is not
-  a plain word is written in quotes, and a `npx` that is not installed is an
-  error of the shell, with its exit code, and not `CHO_CLI_NOT_STARTED`.
+  is a script (`npx.cmd`) that only a shell runs: there a `npx` that is not
+  installed is an error of the shell, with its exit code, and not
+  `CHO_CLI_NOT_STARTED`. An argument that is not a plain word is written so that
+  the shell reads nothing of it, and the project receives it as it was typed: in
+  quotes, a `"` of it as `\"`, and every character `cmd.exe` reads as its own
+  (`& | < > ^ ( ) " %`, a space, …) with a `^` before it, twice, since the
+  script is a batch file that reads its arguments again. A `%` is the one
+  character that may not arrive: a batch file reads `%name%` as a variable
+  first. This is checked on the text that is written, not by a run on Windows.
 
 | What happened                                        | Exit code              |
 | ---------------------------------------------------- | ---------------------- |
