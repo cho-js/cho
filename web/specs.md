@@ -244,7 +244,9 @@ validator is the last argument.
   that is not in the path is a mistake in the wiring: `ChoWeb.create` rejects
   it, so the value is always a string.
 - **`Body("name")`** is `undefined` when the body has no such property, or is
-  not an object.
+  not an object. A property is one the body has itself, and a field of
+  `Form("name")` is one the form has: `Body("constructor")` is `undefined` for a
+  body without that key.
 
 **The body.** `Body` and `Form` read the body of the request, so the handler has
 nothing to await:
