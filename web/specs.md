@@ -1355,7 +1355,11 @@ differs by runtime, so it is not in the handler of the route:
   Node.js on another runtime.
 - On Node.js the body of the request is the stream of the connection, the body
   of the response is streamed, `req.signal` is aborted when the client goes
-  away, and a handler that rejects is logged and answered with `500`.
+  away, and a handler that rejects is logged and answered with `500`. The server
+  keeps the request until its connection closes: a handler that listens to
+  `req.signal` and returns a stream is told, also when it kept nothing of the
+  request itself (Node.js would otherwise collect the request, and its listeners
+  with it).
 - `close()` stops accepting requests and waits for the ones in flight. A request
   that never ends, such as an open stream of server-sent events (section 3.4),
   would hold it for ever: with `closeTimeout`, the connections of the requests

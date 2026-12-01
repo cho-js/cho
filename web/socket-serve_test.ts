@@ -846,6 +846,17 @@ served(`a socket, served on ${RUNTIME}`, () => {
       return Plain;
     }
 
+    /** Run the garbage collector of Node.js, twice: once is not always all. */
+    async function collect_garbage(): Promise<void> {
+      const { setFlagsFromString } = await import("node:v8");
+      const { runInNewContext } = await import("node:vm");
+      setFlagsFromString("--expose-gc");
+      const gc = runInNewContext("gc") as () => void;
+      gc();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      gc();
+    }
+
     /** A request that asks for an upgrade to HTTP/2, as `curl --http2` does. */
     const h2c = (method: string, path: string, more = "", body = "") =>
       `${method} ${path} HTTP/1.1\r\nHost: localhost\r\n` +
@@ -994,6 +1005,9 @@ served(`a socket, served on ${RUNTIME}`, () => {
       const streamed = ask({}, "", "GET", "/plain/stream");
       await until(() => streamed.answer().includes("first"), "the stream");
       assert.deepEqual(seen, { cancelled: 0, aborted: 0 });
+      // The handler kept nothing of its request. Node.js would collect it,
+      // with what listens to its signal, if nothing else held it.
+      await collect_garbage();
       streamed.client.destroy();
       await until(
         () => seen.cancelled === 1 && seen.aborted === 1,
