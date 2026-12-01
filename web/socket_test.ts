@@ -1087,6 +1087,39 @@ describe("closing a socket", () => {
     assert.deepEqual(kitchen.closes, [[1001, "Going Away"]]);
     assert.deepEqual(gone.closes, []);
   });
+
+  it("waits for a @WsClose that runs when the application closes", async () => {
+    /** Close an application whose one socket the client closed already. */
+    const close = async (before: (wire: Wire) => void) => {
+      const order: string[] = [];
+      const { app } = await create(chat({
+        async message(data: string) {
+          await wait(10);
+          order.push(data);
+        },
+        async close() {
+          await wait(10);
+          order.push("@WsClose ends");
+        },
+      }));
+      const wire = await connect(app);
+      before(wire);
+      wire.closed(1000, "left");
+      await app.close();
+      order.push("closed");
+      // it was closed already: the application does not close it
+      assert.deepEqual(wire.closes, []);
+      return order;
+    };
+    // its method runs when the application closes
+    assert.deepEqual(await close(() => {}), ["@WsClose ends", "closed"]);
+    // its method waits for a message that came before
+    assert.deepEqual(await close((wire) => wire.message("message ends")), [
+      "message ends",
+      "@WsClose ends",
+      "closed",
+    ]);
+  });
 });
 
 describe("an error of an event method", () => {

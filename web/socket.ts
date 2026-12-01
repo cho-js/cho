@@ -397,9 +397,15 @@ export class Connection {
     }
     this.#closing = true;
     this.#sending = false;
+    // The connection is one of the application until its `@WsClose` method
+    // has ended: an application that closes meanwhile waits for it.
     this.#enqueue(() => {
-      this.#open.delete(this);
-      return this.#run("close", [code, reason]);
+      const gone = () => void this.#open.delete(this);
+      const running = this.#run("close", [code, reason]);
+      if (running) {
+        return running.then(gone);
+      }
+      gone();
     });
   }
 

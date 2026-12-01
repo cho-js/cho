@@ -1374,7 +1374,8 @@ differs by runtime, so it is not in the handler of the route:
 - On Deno it needs `--allow-net`.
 
 **Closing.** `app.close()` closes the open sockets of the application with the
-code `1001`, waits for their `@WsClose` methods, and then disposes the
+code `1001`, waits for their `@WsClose` methods, and for those of a socket that
+was closed a moment before and whose method has not ended, and then disposes the
 application's instances, in reverse creation order: every provider, controller
 or module with a `[Symbol.asyncDispose]()` or `[Symbol.dispose]()` method
 (`core/specs.md`, section 2.7). `@chojs/web` does not run the server, so it
