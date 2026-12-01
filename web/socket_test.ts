@@ -1088,6 +1088,41 @@ describe("closing a socket", () => {
     assert.deepEqual(gone.closes, []);
   });
 
+  it("opens no socket once the application is closed", async () => {
+    const ran: string[] = [];
+    const gate = Promise.withResolvers<void>();
+    const slow: ChoWebMiddlewareFn = async (_ctx, next) => {
+      await gate.promise;
+      return await next();
+    };
+    const methods = {
+      open: () => void ran.push("open"),
+      close: () => void ran.push("close"),
+    };
+    // The route is still running when the application closes.
+    const first = await create(chat(methods, loose(Middlewares(slow))));
+    const pending = first.app.upgrade(asking());
+    await first.app.close();
+    gate.resolve();
+    const refused = await pending;
+    assert.ok(refused instanceof Response);
+    assert.equal(refused.status, 503);
+    assert.equal((await first.app.handler(asking())).status, 503);
+    // The route answered, and the application closes before the connection
+    // is upgraded.
+    const second = await create(chat(methods));
+    const upgrade = await second.app.upgrade(asking());
+    assert.ok(!(upgrade instanceof Response));
+    await second.app.close();
+    const wire = accept(upgrade);
+    wire.message("late");
+    wire.closed(1000, "");
+    await settle();
+    assert.deepEqual(wire.closes, [[1001, "Going Away"]]);
+    assert.deepEqual(wire.sent, []);
+    assert.deepEqual(ran, []);
+  });
+
   it("waits for a @WsClose that runs when the application closes", async () => {
     /** Close an application whose one socket the client closed already. */
     const close = async (before: (wire: Wire) => void) => {

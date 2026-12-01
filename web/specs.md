@@ -1354,7 +1354,9 @@ differs by runtime, so it is not in the handler of the route:
   timeout also applies when the `signal` closes the server.
 - `close()` first closes the sockets the server upgraded, with the code `1001`:
   their `@WsClose` methods run. A client that does not end its side is cut after
-  `closeTimeout`, and on Node.js after 5 seconds at most.
+  `closeTimeout`, and on Node.js after 5 seconds at most. A socket whose route
+  was still running then, and accepts afterwards, is closed with `1001` as soon
+  as it is open.
 - On Deno, a request that arrives while a server with a `closeTimeout` is
   closing is answered `503`: `Deno.serve` cannot both wait for its requests and
   then cut them, so the requests in flight are counted by `serve`, which keeps
@@ -1381,7 +1383,9 @@ or module with a `[Symbol.asyncDispose]()` or `[Symbol.dispose]()` method
 (`core/specs.md`, section 2.7). `@chojs/web` does not run the server, so it
 never closes on its own: stop the server first, then close. A request that still
 reaches `app.handler` after `close()` is answered `503 Service Unavailable`, and
-runs no route.
+runs no route. A request for a socket whose route was running when `close()` was
+called is answered `503` too, and opens no socket; a connection that is upgraded
+after `close()` is closed with `1001`, and runs no method.
 
 ```ts
 const server = await serve(app, { closeTimeout: 10_000 });

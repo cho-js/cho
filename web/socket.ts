@@ -212,12 +212,16 @@ const NOT_FOR_THE_UPGRADE = [
  * @param response What the route answered.
  * @param open The open connections of the application: each connection is
  *   in it from the moment it is accepted until it is closed.
+ * @param closed Whether the application is closed. A connection that is
+ *   accepted then is closed with `1001`, and runs no method: the instances
+ *   of the application are disposed.
  * @returns The upgrade, or `undefined` when the route did not accept one.
  */
 export function take_upgrade(
   req: Request,
   response: Response,
   open: Set<Connection>,
+  closed: () => boolean = () => false,
 ): ChoWebUpgrade | undefined {
   const accepted = ACCEPTED.get(req);
   if (!accepted) {
@@ -233,18 +237,26 @@ export function take_upgrade(
       headers.delete(name);
     }
   }
-  let connection: Connection | undefined;
+  let taken = false;
   return {
     headers,
     accept(io) {
-      if (connection) {
+      if (taken) {
         throw web_error(
           "CHO_WEB_INVALID_SOCKET",
           `The upgrade of ${accepted.name} was already accepted: accept() is called once for a connection`,
         );
       }
-      connection = new Connection(accepted, io, open);
-      return connection.events;
+      taken = true;
+      if (closed()) {
+        try {
+          io.close(GOING_AWAY, "Going Away");
+        } catch {
+          // A connection that is already gone.
+        }
+        return Object.freeze({ message() {}, closed() {} });
+      }
+      return new Connection(accepted, io, open).events;
     },
   };
 }

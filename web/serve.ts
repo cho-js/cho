@@ -213,9 +213,18 @@ class Sockets {
     cut?: (() => void) | undefined;
   }>();
 
+  /** Whether {@link close} was called: the server is closing. */
+  #closing = false;
+
+  /** Whether {@link cut} was called: nothing may stay connected. */
+  #cutting = false;
+
   /**
    * An upgrade whose connection is remembered from the moment it is
    * accepted until it is closed.
+   *
+   * An upgrade that is accepted when the server is already closing (its
+   * route was still running) is closed at once, as the open ones were.
    *
    * @param upgrade The upgrade the route accepted.
    * @param cut Cuts the connection at once, when the runtime needs it done
@@ -229,6 +238,13 @@ class Sockets {
         const events = upgrade.accept(io);
         const entry = { io, events, cut };
         this.#open.add(entry);
+        if (this.#closing) {
+          this.#go_away(entry);
+        }
+        if (this.#cutting) {
+          this.#open.delete(entry);
+          cut?.();
+        }
         return {
           message: events.message,
           closed: (code, reason) => {
@@ -242,23 +258,30 @@ class Sockets {
 
   /** Close every open socket with `1001`: the server is closing. */
   close(): void {
+    this.#closing = true;
     for (const entry of [...this.#open]) {
-      try {
-        entry.io.close(GOING_AWAY, "Going Away");
-      } catch {
-        // A connection that is already gone.
-      }
-      // Now, whatever the runtime reports later: `@WsClose` runs with 1001.
-      entry.events.closed(GOING_AWAY, "Going Away");
+      this.#go_away(entry);
     }
   }
 
   /** Cut what is still connected. */
   cut(): void {
+    this.#cutting = true;
     for (const entry of this.#open) {
       entry.cut?.();
     }
     this.#open.clear();
+  }
+
+  /** Close one socket with `1001`. */
+  #go_away(entry: { io: ChoWebSocketIo; events: ChoWebSocketEvents }): void {
+    try {
+      entry.io.close(GOING_AWAY, "Going Away");
+    } catch {
+      // A connection that is already gone.
+    }
+    // Now, whatever the runtime reports later: `@WsClose` runs with 1001.
+    entry.events.closed(GOING_AWAY, "Going Away");
   }
 }
 

@@ -422,6 +422,40 @@ served(`a socket, served on ${RUNTIME}`, () => {
     await app.close();
   });
 
+  it("closes a socket that is accepted while the server closes", async () => {
+    const closes: unknown[] = [];
+    const reached = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    // The route is still running when the server closes.
+    const slow: ChoWebMiddlewareFn = async (_ctx, next) => {
+      reached.resolve();
+      await gate.promise;
+      return await next();
+    };
+    const { app, server } = await start(
+      chat(
+        {
+          close: (code: number, reason: string) =>
+            void closes.push([code, reason]),
+        },
+        loose(Middlewares(slow)),
+      ),
+      { closeTimeout: 2000 },
+    );
+    const client = connect(server);
+    await reached.promise;
+    const closing = server.close();
+    gate.resolve();
+    await client.closed;
+    const began = Date.now();
+    await closing;
+    // the server did not have to cut it
+    assert.ok(Date.now() - began < 1500);
+    await until(() => closes.length > 0, "@WsClose");
+    assert.deepEqual(closes, [[1001, "Going Away"]]);
+    await app.close();
+  });
+
   it("closes a socket whose message is above maxPayload with 1009", {
     skip: RUNTIME === "deno" && "Deno has no limit to set",
   }, async () => {
