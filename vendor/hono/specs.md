@@ -196,6 +196,11 @@ the answer. So the adapter registers a `HEAD` route as a `GET` route of Hono:
 2. A route whose method is `GET` MUST answer a `HEAD` request with the `HEAD`
    route that has the same path, when there is one. Otherwise it answers the
    request itself, and Hono drops the body.
+3. A body that Hono dropped is left open by Hono. The handler of the adapter
+   (`linked.handler`, which is `app.handler`) MUST cancel it once Hono has
+   answered, so that what produces it stops. A body that a middleware of Hono
+   read or replaced is left to it. The `fetch` of the Hono application itself
+   (`linked.instance.fetch`) does not cancel it.
 
 The result:
 

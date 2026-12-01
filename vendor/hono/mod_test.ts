@@ -218,6 +218,32 @@ describe("HonoLinked.mount", () => {
     );
   });
 
+  it("cancels the body of a GET route that answers a HEAD request", async () => {
+    let cancelled = 0;
+    const linked = new HonoLinker().link([{
+      ...echo("GET", "/stream"),
+      handle: () =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream({ cancel: () => void cancelled++ }),
+            { headers: { "x-route": "stream" } },
+          ),
+        ),
+    }]);
+    const head = await send(linked, "/stream", "HEAD");
+    assert.deepEqual(
+      [head.status, head.headers.get("x-route"), head.body],
+      [200, "stream", null],
+    );
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(cancelled, 1);
+    // a GET request has its body
+    const get = await send(linked, "/stream");
+    assert.notEqual(get.body, null);
+    await get.body?.cancel();
+    assert.equal(cancelled, 2);
+  });
+
   it("runs a mounted HEAD route, though the GET route of its path came first", async () => {
     const linked = new HonoLinker().link([
       named("GET", "/x", "get x"),

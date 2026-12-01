@@ -37,6 +37,12 @@ export type {
 };
 
 /**
+ * The bodies Hono drops: that of a `GET` route which answered a `HEAD`
+ * request, by request.
+ */
+const DROPPED = new WeakMap<Request, ReadableStream<Uint8Array>>();
+
+/**
  * A Hono application linked by {@link HonoLinker}.
  *
  * @example
@@ -88,11 +94,22 @@ export class HonoLinked implements Linked<Hono> {
             : next(),
       );
     } else if (route.method === "GET") {
-      app.on("GET", route.path, (ctx) => {
-        const head = ctx.req.raw.method === "HEAD"
-          ? this.#heads.get(route.path)
-          : undefined;
-        return (head ?? route).handle(ctx.req.raw, ctx.req.param(), ctx);
+      app.on("GET", route.path, async (ctx) => {
+        const request = ctx.req.raw;
+        if (request.method !== "HEAD") {
+          return route.handle(request, ctx.req.param(), ctx);
+        }
+        const head = this.#heads.get(route.path);
+        if (head) {
+          return head.handle(request, ctx.req.param(), ctx);
+        }
+        // Hono sends the answer of a GET route without its body, and leaves
+        // the body open: the handler cancels it once Hono has answered.
+        const response = await route.handle(request, ctx.req.param(), ctx);
+        if (response.body !== null) {
+          DROPPED.set(request, response.body);
+        }
+        return response;
       });
     } else {
       app.on(
@@ -103,10 +120,34 @@ export class HonoLinked implements Linked<Hono> {
     }
   }
 
-  /** The Hono application's `fetch`, as a request handler. */
+  /**
+   * The Hono application's `fetch`, as a request handler.
+   *
+   * It also cancels the body of a `GET` route that answered a `HEAD`
+   * request, which Hono drops: what produces the body is told to stop.
+   */
   get handler(): (req: Request) => Promise<Response> {
-    return this.instance.fetch as (req: Request) => Promise<Response>;
+    return this.#handler;
   }
+
+  // The request is a declared parameter: a server may read the `length` of
+  // its handler. What a server gives besides (an env, a context) is passed on.
+  readonly #handler = async (
+    req: Request,
+    ...rest: unknown[]
+  ): Promise<Response> => {
+    type Fetch = (req: Request, ...rest: unknown[]) => Promise<Response>;
+    try {
+      return await (this.instance.fetch as Fetch)(req, ...rest);
+    } finally {
+      const body = DROPPED.get(req);
+      if (body) {
+        DROPPED.delete(req);
+        // A body that a middleware of Hono read is its own: nothing to do.
+        body.cancel().catch(() => {});
+      }
+    }
+  };
 }
 
 /**
