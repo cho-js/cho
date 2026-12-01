@@ -83,8 +83,35 @@ function fastify_path(path: string): string {
     .join("/");
 }
 
+/**
+ * What the host of a request may hold (RFC 9110 §7.2, RFC 3986 §3.2.2): a
+ * name, an IPv4 address or an IPv6 address in brackets, then an optional
+ * port. A `/`, a `?`, a `#`, an `@` or a space is not part of it, so a
+ * header cannot add to the path of the URL that is built from it.
+ */
+const HOST = /^(?:\[[0-9a-f:.]+\]|[a-z0-9._~!$&'()*+,;=-]+)(?::\d*)?$/i;
+
+/**
+ * The full URL of a Fastify request, or `undefined` when the host the client
+ * sent is not a host. A request with no host is given `localhost`.
+ */
+function request_url(request: FastifyRequest): string | undefined {
+  const host = request.host || "localhost";
+  if (!HOST.test(host)) {
+    return undefined;
+  }
+  const url = `${request.protocol}://${host}${request.url}`;
+  // What the pattern lets through and a URL does not: a port above 65535, an
+  // address such as `1.2.3.999`.
+  return URL.canParse(url) ? url : undefined;
+}
+
 /** The standard `Request` of a Fastify request; its body is the raw stream. */
-function to_request(request: FastifyRequest, reply: FastifyReply): Request {
+function to_request(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  url: string,
+): Request {
   const headers = new Headers();
   for (const [name, value] of Object.entries(request.headers)) {
     if (name.startsWith(":")) {
@@ -104,7 +131,7 @@ function to_request(request: FastifyRequest, reply: FastifyReply): Request {
     }
   });
   const has_body = request.method !== "GET" && request.method !== "HEAD";
-  return new Request(`${request.protocol}://${request.host}${request.url}`, {
+  return new Request(url, {
     method: request.method,
     headers,
     signal: abort.signal,
@@ -130,9 +157,14 @@ function answer(route: Route, bodiless: boolean) {
       reply.callNotFound();
       return reply;
     }
+    const url = request_url(request);
+    if (url === undefined) {
+      return reply.code(400).type("text/plain;charset=UTF-8")
+        .send("Bad Request");
+    }
     const native: FastifyNative = { request, reply };
     const response = await route.handle(
-      to_request(request, reply),
+      to_request(request, reply, url),
       params,
       native,
     );

@@ -162,6 +162,40 @@ suite("FastifyLinker.link", () => {
     });
   });
 
+  it("answers 400 when the host of the request is not a host", async () => {
+    const fastify = Fastify();
+    const seen: string[] = [];
+    new FastifyLinker(fastify).link([{
+      ...echo("GET", "/public"),
+      handle: (req) => {
+        seen.push(req.url);
+        return Promise.resolve(new Response("ok"));
+      },
+    }]);
+    const ask = async (host: string) =>
+      (await fastify.inject({ url: "/public?a=1", headers: { host } }))
+        .statusCode;
+    const forged = [
+      "localhost/admin?", // `ctx.url` would say `/admin`
+      "localhost#",
+      "user@localhost",
+      "a b",
+      "[",
+      "localhost:99999",
+    ];
+    for (const host of forged) {
+      assert.equal(await ask(host), 400, host);
+    }
+    assert.deepEqual(seen, []);
+    for (const host of ["example.com:8080", "[::1]:3000"]) {
+      assert.equal(await ask(host), 200, host);
+    }
+    assert.deepEqual(seen, [
+      "http://example.com:8080/public?a=1",
+      "http://[::1]:3000/public?a=1",
+    ]);
+  });
+
   it("leaves the body to the Request: Fastify parses nothing", async () => {
     const linked = new FastifyLinker().link([echo("POST", "/x")]);
     const post = async (body: string, type?: string) => {
