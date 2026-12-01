@@ -67,9 +67,18 @@ function component_name(name: string): string {
   return name.replace(/[^A-Za-z0-9._-]/g, "_") || "Schema";
 }
 
-/** Decode a token of a JSON pointer. */
+/**
+ * Decode a token of a JSON pointer. A token that is not percent-encoded text,
+ * such as one with a `%` of its own, is read as it is written.
+ */
 function pointer_token(token: string): string {
-  return decodeURIComponent(token).replaceAll("~1", "/").replaceAll("~0", "~");
+  let decoded = token;
+  try {
+    decoded = decodeURIComponent(token);
+  } catch {
+    // not an encoding: a name with a "%" in it
+  }
+  return decoded.replaceAll("~1", "/").replaceAll("~0", "~");
 }
 
 /** Call `visit` for every object of a schema, the schema itself included. */
