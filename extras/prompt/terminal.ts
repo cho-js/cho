@@ -12,6 +12,7 @@
  */
 
 import { env } from "@chojs/core/utils";
+import { CODES } from "./style.ts";
 import type { ChoPromptKey, ChoPromptTerminal } from "./types.ts";
 
 /** The input of a process, as far as it is used. */
@@ -36,6 +37,16 @@ export type TerminalOutput = {
 export type TerminalProcess = {
   stdin?: TerminalInput;
   stdout?: TerminalOutput;
+  /** The number of the process: who a signal is sent again to. */
+  pid?: number;
+  /** Listen to a signal that ends the process. */
+  on?(signal: string, listener: () => void): unknown;
+  /** Stop listening to it. */
+  off?(signal: string, listener: () => void): unknown;
+  /** How many listeners a signal has. */
+  listenerCount?(signal: string): number;
+  /** Send a signal to a process. */
+  kill?(pid: number, signal: string): unknown;
 };
 
 /** What `node:readline` tells of a key. */
@@ -53,6 +64,9 @@ export type Readline = {
   // deno-lint-ignore no-explicit-any
   emitKeypressEvents(stream: any): void;
 };
+
+/** The signals that end a process, and so a question that is open. */
+const END_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 /** The width of a terminal that does not tell its own. */
 const DEFAULT_COLUMNS = 80;
@@ -156,21 +170,57 @@ export function make_terminal(
       process()?.stdout?.write(text);
     },
     open(listener) {
-      const stdin = process()!.stdin!;
+      const owner = process()!;
+      const stdin = owner.stdin!;
       const was_raw = stdin.isRaw === true;
       const on_keypress: KeypressListener = (text, key) => {
         listener(to_key(text, key));
       };
       readline()!.emitKeypressEvents(stdin);
       stdin.on("keypress", on_keypress);
-      stdin.setRawMode!(true);
+      try {
+        stdin.setRawMode!(true);
+      } catch (error) {
+        // No key will be read: the listener does not stay on the input.
+        stdin.off("keypress", on_keypress);
+        throw error;
+      }
       stdin.resume();
-      return () => {
+
+      let closed = false;
+      const close = () => {
+        if (closed) {
+          return;
+        }
+        closed = true;
+        for (const [signal, on_signal] of signals) {
+          owner.off?.(signal, on_signal);
+        }
         stdin.off("keypress", on_keypress);
         stdin.setRawMode!(was_raw);
         // A paused input lets the process end.
         stdin.pause();
       };
+      // A signal that ends the process would leave the terminal as the
+      // question has it: in raw mode, and with no cursor. It is put back
+      // first. The question takes nothing from the signal: when nothing else
+      // listens to it, it is sent again, and ends the process as it would.
+      const signals = END_SIGNALS.map((signal) => {
+        const on_signal = () => {
+          close();
+          owner.stdout?.write(CODES.show + CODES.line);
+          if (owner.listenerCount?.(signal) === 0) {
+            owner.kill?.(owner.pid!, signal);
+          }
+        };
+        try {
+          owner.on?.(signal, on_signal);
+        } catch {
+          // a system that has no such signal to listen to
+        }
+        return [signal, on_signal] as const;
+      });
+      return close;
     },
   };
 }

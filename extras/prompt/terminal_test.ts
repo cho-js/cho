@@ -248,6 +248,70 @@ describe("the terminal of a process", () => {
     assert.equal(stdin.listenerCount("keypress"), 0);
   });
 
+  it("leaves no listener on an input that cannot be read key by key", () => {
+    const { process, calls } = fake_process();
+    process.stdin.setRawMode = () => {
+      throw new Error("not a terminal any more");
+    };
+    const terminal = make_terminal(
+      () => process,
+      () => ({ emitKeypressEvents: () => {} }),
+    );
+    assert.throws(() => terminal.open(() => {}), /not a terminal any more/);
+    assert.deepEqual(calls, ["on", "off"]);
+  });
+
+  it("puts the terminal back when a signal ends the process, and sends it again", () => {
+    const { process: io, calls, written } = fake_process();
+    const listeners = new Map<string, Set<() => void>>();
+    const killed: unknown[] = [];
+    const process = {
+      ...io,
+      pid: 42,
+      on: (signal: string, listener: () => void) =>
+        void (listeners.get(signal) ?? listeners.set(signal, new Set()).get(
+          signal,
+        )!).add(listener),
+      off: (signal: string, listener: () => void) =>
+        void listeners.get(signal)?.delete(listener),
+      listenerCount: (signal: string) => listeners.get(signal)?.size ?? 0,
+      kill: (pid: number, signal: string) => void killed.push([pid, signal]),
+    };
+    const terminal = make_terminal(
+      () => process,
+      () => ({ emitKeypressEvents: () => {} }),
+    );
+
+    terminal.open(() => {});
+    assert.deepEqual(
+      ["SIGINT", "SIGTERM", "SIGHUP"].map(process.listenerCount),
+      [1, 1, 1],
+    );
+    [...listeners.get("SIGTERM")!][0]!();
+    // the input as it was, the cursor shown, and the signal sent again
+    assert.deepEqual(calls.slice(-3), ["off", "raw false", "pause"]);
+    assert.deepEqual(written, ["\x1b[?25h\r\n"]);
+    assert.deepEqual(killed, [[42, "SIGTERM"]]);
+    assert.deepEqual(
+      ["SIGINT", "SIGTERM", "SIGHUP"].map(process.listenerCount),
+      [0, 0, 0],
+    );
+
+    // the application listens to the signal itself: it decides what ends
+    const close = terminal.open(() => {});
+    const own = () => {};
+    process.on("SIGTERM", own);
+    [...listeners.get("SIGTERM")!][0]!();
+    assert.equal(killed.length, 1);
+    assert.equal(io.stdin.isRaw, false);
+    close(); // nothing more: the terminal was put back
+    assert.equal(calls.filter((call) => call === "pause").length, 2);
+
+    // a question that ended listens to nothing
+    terminal.open(() => {})();
+    assert.equal(process.listenerCount("SIGHUP"), 0);
+  });
+
   it("leaves an input in raw mode when it found it so", () => {
     const { process, calls } = fake_process();
     process.stdin.isRaw = true;
