@@ -44,8 +44,12 @@ export type CorsOptions = {
   readonly exposedHeaders?: readonly string[];
   /**
    * Whether a cross-origin request may be sent with credentials (cookies,
-   * authorization). With credentials, a response never allows `*`: it names
-   * the origin of the request. Default: `false`.
+   * authorization). Default: `false`.
+   *
+   * It needs an `origin` that is not `"*"`: a browser refuses `*` on a
+   * request with credentials, and naming the origin of every request
+   * instead would let any site read the answers with the cookies of the
+   * user. List the origins, or give a function.
    */
   readonly credentials?: boolean;
   /**
@@ -84,9 +88,9 @@ function assert_strings(name: string, value: unknown): void {
  *   gets no CORS header. A request from an origin that is not allowed gets
  *   none either, so the browser refuses to give its response to the page.
  * - `Vary: Origin` is added whenever the answer depends on the origin of the
- *   request (`origin` is not `"*"`, or `credentials` is on), so that caches
- *   keep the answers apart. It is added to every response then, the one to a
- *   request without an `Origin` header included.
+ *   request (`origin` is not `"*"`), so that caches keep the answers apart.
+ *   It is added to every response then, the one to a request without an
+ *   `Origin` header included.
  *
  * **Where to put it.** A browser sends a preflight request to the path of
  * the real request, with the method `OPTIONS`. A middleware of
@@ -98,7 +102,8 @@ function assert_strings(name: string, value: unknown): void {
  * @param options The origins, methods and headers to allow. Default: any
  *   origin, without credentials.
  * @returns A CHO middleware function.
- * @throws {ChoError} When an option is not of the right type.
+ * @throws {ChoError} When an option is not of the right type, or when
+ *   `credentials` is on and `origin` is `"*"`.
  *
  * @example On every request
  * ```ts
@@ -165,8 +170,16 @@ export function cors(options: CorsOptions = {}): ChoWebMiddlewareFn {
   }
 
   const any = origin === "*";
-  // With `*` and no credentials, every request gets the same answer.
-  const varies = !any || credentials;
+  if (any && credentials) {
+    // Naming the origin of every request instead of `*` would let any site
+    // send requests with the cookies of the user, and read the answers.
+    throw vendor_error(
+      "CHO_VENDOR_INVALID_OPTION",
+      'cors(): credentials needs an origin that is not "*": list the origins that may send credentials, or give a function',
+    );
+  }
+  // With `*`, every request gets the same answer.
+  const varies = !any;
 
   /** The value of `Access-Control-Allow-Origin` for a request, if any. */
   async function allow_origin(
@@ -174,8 +187,7 @@ export function cors(options: CorsOptions = {}): ChoWebMiddlewareFn {
     ctx: ChoWebContext,
   ): Promise<string | undefined> {
     if (any) {
-      // `*` is not allowed with credentials: name the origin instead.
-      return credentials ? requested : "*";
+      return "*";
     }
     const allowed = typeof origin === "function"
       ? await origin(requested, ctx)

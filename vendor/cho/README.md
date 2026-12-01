@@ -123,7 +123,7 @@ cors({
 | `methods`        | `GET`, `HEAD`, `PUT`, `POST`, `DELETE`, `PATCH` | The methods a cross-origin request may use                                                                          |
 | `allowedHeaders` | the headers the preflight request asks for      | The request headers a cross-origin request may send                                                                 |
 | `exposedHeaders` | none                                            | The response headers a script may read                                                                              |
-| `credentials`    | `false`                                         | Whether requests may be sent with cookies or authorization                                                          |
+| `credentials`    | `false`                                         | Whether requests may be sent with cookies or authorization. It needs an `origin` that is not `"*"`                  |
 | `maxAge`         | not sent                                        | For how long, in seconds, a browser may keep the answer to a preflight                                              |
 
 What it does:
@@ -136,12 +136,14 @@ What it does:
 - A request without an `Origin` header runs, and gets no CORS header. A request
   from an origin that is not allowed runs too, and gets none either: the browser
   is what refuses to give the response to the page.
-- With `credentials`, a response never allows `*`: it names the origin of the
-  request.
+- `credentials` needs an `origin` that is not `"*"`:
+  `cors({ credentials: true })` throws. A browser refuses `*` with credentials,
+  and naming the origin of every request instead would let any site read the
+  answers with the cookies of the user. List the origins, or give a function.
 - `Vary: Origin` is added whenever the answer depends on the origin of the
-  request (`origin` is not `"*"`, or `credentials` is on), so that caches keep
-  the answers apart. It is added to every response then, the one to a request
-  without an `Origin` header included.
+  request (`origin` is not `"*"`), so that caches keep the answers apart. It is
+  added to every response then, the one to a request without an `Origin` header
+  included.
 
 **Put it on the router.** A browser sends a preflight request to the path of the
 real request, with the method `OPTIONS`. A middleware declared with

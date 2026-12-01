@@ -185,17 +185,22 @@ nothing:
 
 | `origin` option   | The request has no `Origin` | The request has an `Origin`                                |
 | ----------------- | --------------------------- | ---------------------------------------------------------- |
-| `"*"`             | Nothing                     | `*`; with `credentials`, the requested origin              |
+| `"*"`             | Nothing                     | `*`                                                        |
 | A string          | Nothing                     | The requested origin, when it equals the string            |
 | A list of strings | Nothing                     | The requested origin, when the list has it                 |
 | A function        | Nothing: it is not called   | The requested origin, when the function resolves to `true` |
 
 - Origins MUST be compared as strings, exactly: scheme, host and port, with no
   trailing slash.
-- With `credentials`, the middleware MUST NOT answer `*`: it names the origin.
+- `credentials` with the origin `"*"`, given or by default, MUST be refused when
+  the middleware is made (`CHO_VENDOR_INVALID_OPTION`). A browser refuses `*` on
+  a request with credentials, and naming the origin of every request instead
+  would let every site send requests with the cookies of the user, and read the
+  answers. An application that means it says so with a function:
+  `origin: () => true`.
 
-The answer **varies** when `origin` is not `"*"`, or `credentials` is `true`:
-two requests can then get two answers.
+The answer **varies** when `origin` is not `"*"`: two requests can then get two
+answers.
 
 ### 3.3 A Preflight Request
 
@@ -668,18 +673,19 @@ and MAY change.
 `CHO_VENDOR_INVALID_OPTION` is thrown when a middleware is made: where the
 application is declared, before it is created. Its messages:
 
-| Factory         | Message                                                              |
-| --------------- | -------------------------------------------------------------------- |
-| `cors`          | `cors(): origin must be a string, a list of strings or a function`   |
-| `cors`          | `cors(): <option> must be a list of strings`                         |
-| `cors`          | `cors(): credentials must be a boolean`                              |
-| `cors`          | `cors(): maxAge must be a whole number of seconds`                   |
-| `bodyLimit`     | `bodyLimit(): maxSize must be a whole number of bytes`               |
-| `secureHeaders` | `secureHeaders(): the value of "<name>" must be a string or false`   |
-| `timeout`       | `timeout(): ms must be a positive number of milliseconds`            |
-| `basicAuth`     | `basicAuth(): give a username and a password, or a verify function`  |
-| `bearerAuth`    | `bearerAuth(): give a token, a list of tokens, or a verify function` |
-| `compress`      | `compress(): threshold must be a whole number of bytes`              |
+| Factory         | Message                                                                                                               |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `cors`          | `cors(): origin must be a string, a list of strings or a function`                                                    |
+| `cors`          | `cors(): <option> must be a list of strings`                                                                          |
+| `cors`          | `cors(): credentials must be a boolean`                                                                               |
+| `cors`          | `cors(): credentials needs an origin that is not "*": list the origins that may send credentials, or give a function` |
+| `cors`          | `cors(): maxAge must be a whole number of seconds`                                                                    |
+| `bodyLimit`     | `bodyLimit(): maxSize must be a whole number of bytes`                                                                |
+| `secureHeaders` | `secureHeaders(): the value of "<name>" must be a string or false`                                                    |
+| `timeout`       | `timeout(): ms must be a positive number of milliseconds`                                                             |
+| `basicAuth`     | `basicAuth(): give a username and a password, or a verify function`                                                   |
+| `bearerAuth`    | `bearerAuth(): give a token, a list of tokens, or a verify function`                                                  |
+| `compress`      | `compress(): threshold must be a whole number of bytes`                                                               |
 
 `CHO_VENDOR_BODY_TOO_LARGE` has the message
 `the body of the request is too large`. It is what the handler that reads the
@@ -712,10 +718,10 @@ the page. A client that is not a browser ignores the headers altogether. An
 application MUST NOT rely on `cors` to protect a route: that is the task of an
 authentication.
 
-`origin: "*"` with `credentials: true` names the origin of every request, so it
-lets every site send requests with the cookies of the user, and read the
-answers. An application SHOULD NOT use the two together: it SHOULD list its
-origins.
+`origin: "*"` with `credentials: true` is refused (section 3.2): naming the
+origin of every request would let every site send requests with the cookies of
+the user, and read the answers. A function that accepts every origin does the
+same, and is the application's own choice: it SHOULD list its origins.
 
 A function of `origin` receives a string the client chose. It SHOULD compare it
 with a list, and SHOULD NOT accept it by a pattern that another host can match
@@ -836,22 +842,22 @@ headers, CORS headers and a log are on every answer only as router middlewares
 
 This appendix is not normative. It says why some rules are what they are.
 
-| Rule                                                   | Why                                                                                              |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| A refusal is a `Response` (2.3)                        | A `401` is an answer, and not a failure: no error handler should see it, or replace it           |
-| A response with fixed headers is copied (2.4)          | `Response.redirect()` and a response of `fetch` throw when a header is set                       |
-| An event stream is left as it is (2.5)                 | Its body has no end to hash, and compressed events would wait for the compressor to fill a block |
-| A preflight request is answered by `cors` (3.3)        | A browser sends it to paths that have no `OPTIONS` route                                         |
-| `*` becomes the origin with `credentials` (3.2)        | A browser refuses `*` on a request with credentials                                              |
-| `Vary: Origin` (3.3, 3.4)                              | A cache must keep the answers to two origins apart                                               |
-| A streamed body is counted when it is read (4.3)       | Nothing is read ahead: a body nobody reads costs nothing, and is not refused                     |
-| `413` whatever the chain answered (4.3)                | An error handler that turns every error into a `500` would hide the cause                        |
-| A header of the response is kept (5.3)                 | A handler can set its own policy for one route                                                   |
-| The query string is not logged (6.3)                   | It can hold what should not be in a log                                                          |
-| The chain is not stopped at the limit (7.2)            | JavaScript has no way to stop it                                                                 |
-| An id of the client is checked (8.2)                   | It goes into logs and into a header                                                              |
-| A strong tag becomes weak when compressed (12.4)       | The bytes of the body changed                                                                    |
-| The secrets are hashed before they are compared (16.2) | Hashing gives two values of the same length, whatever the inputs                                 |
+| Rule                                                   | Why                                                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| A refusal is a `Response` (2.3)                        | A `401` is an answer, and not a failure: no error handler should see it, or replace it            |
+| A response with fixed headers is copied (2.4)          | `Response.redirect()` and a response of `fetch` throw when a header is set                        |
+| An event stream is left as it is (2.5)                 | Its body has no end to hash, and compressed events would wait for the compressor to fill a block  |
+| A preflight request is answered by `cors` (3.3)        | A browser sends it to paths that have no `OPTIONS` route                                          |
+| `*` is refused with `credentials` (3.2)                | A browser refuses `*` with credentials, and naming every origin instead opens the API to any site |
+| `Vary: Origin` (3.3, 3.4)                              | A cache must keep the answers to two origins apart                                                |
+| A streamed body is counted when it is read (4.3)       | Nothing is read ahead: a body nobody reads costs nothing, and is not refused                      |
+| `413` whatever the chain answered (4.3)                | An error handler that turns every error into a `500` would hide the cause                         |
+| A header of the response is kept (5.3)                 | A handler can set its own policy for one route                                                    |
+| The query string is not logged (6.3)                   | It can hold what should not be in a log                                                           |
+| The chain is not stopped at the limit (7.2)            | JavaScript has no way to stop it                                                                  |
+| An id of the client is checked (8.2)                   | It goes into logs and into a header                                                               |
+| A strong tag becomes weak when compressed (12.4)       | The bytes of the body changed                                                                     |
+| The secrets are hashed before they are compared (16.2) | Hashing gives two values of the same length, whatever the inputs                                  |
 
 ## Appendix B. Not in This Version
 
