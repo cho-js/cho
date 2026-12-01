@@ -35,7 +35,7 @@ import {
   socket_event,
   type SocketEvent,
 } from "./keys.ts";
-import { normalize_route } from "./path.ts";
+import { normalize_route, repeated_parameter } from "./path.ts";
 import type {
   ChoWebArg,
   ChoWebErrorHandlerFn,
@@ -252,13 +252,15 @@ function create_handler(
 }
 
 /**
- * Assert that every `Param("name")` argument of a handler names a parameter
- * of its path.
+ * Assert that the path of a handler has each parameter once, and that every
+ * `Param("name")` argument of the handler names one of them.
  *
  * @param args The arguments of the handler.
  * @param levels The routes of the application, the feature, the controller
  *   and the handler.
  * @param name Where the handler is declared, for the error message.
+ * @throws {ChoError} When two levels of the route have a parameter of one
+ *   name.
  * @throws {ChoError} When a name is not a parameter of the path.
  */
 function assert_param_args(
@@ -267,6 +269,16 @@ function assert_param_args(
   name: string,
 ): void {
   const path = "/" + levels.filter((level) => level !== "").join("/");
+  // Each level was checked on its own: two of them can still share a name.
+  const twice = repeated_parameter(path);
+  if (twice !== undefined) {
+    throw web_error(
+      "CHO_WEB_INVALID_ROUTE",
+      `Invalid route ${
+        JSON.stringify(path)
+      } of ${name}: the parameter ":${twice}" is there twice, at two levels of the route. Give one of them another name`,
+    );
+  }
   const params = new Set(
     path.split("/")
       .filter((segment) => segment.startsWith(":"))

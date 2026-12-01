@@ -431,6 +431,19 @@ describe("Param, checked when the application is created", () => {
     );
   });
 
+  it("rejects a parameter name that two levels of the route have", async () => {
+    class Posts {
+      get() {}
+    }
+    legacy(Get(":id"), Posts, "get");
+    Controller({ route: "users/:id/posts" })(Posts);
+    await assert.rejects(create(feature([Posts])), {
+      code: "CHO_WEB_INVALID_ROUTE",
+      message:
+        /^Invalid route "\/users\/:id\/posts\/:id" of Posts\.get: the parameter ":id" is there twice/,
+    });
+  });
+
   it("accepts a parameter of any of the four levels, and Param() without a key", async () => {
     class Posts {
       get(...values: unknown[]) {

@@ -125,7 +125,9 @@ the others when the application is created.
 - a segment that starts with `:` is a **parameter**, `:name` (letters, digits
   and `_`), and matches one segment. It is the only pattern: there are no
   wildcards (`*` is rejected) and no optional or regular-expression segments, so
-  a route means the same on every adapter.
+  a route means the same on every adapter;
+- a parameter name is there once in the full path: `:id` on the controller and
+  `:id` on the handler is an error, as `ctx.params` has one value for a name.
 
 Two handlers with the same HTTP method and the same full path are an error.
 Parameter names do not count: `users/:id` and `users/:name` are the same path.
@@ -1674,6 +1676,8 @@ meets it. An `HttpError` (section 5.1) is not a `ChoError`, and has no code.
 | The same controller declared by two modules                         | `CHO_WEB_DUPLICATE_ROUTE`        | the message above, followed by `Its controller is declared in more than one module: declare it in one.`                                                                                                         |
 | A wildcard in a route                                               | `CHO_WEB_INVALID_ROUTE`          | `Invalid route "<route>" of <where>: "<segment>" has a "*": wildcards are not part of the route syntax`                                                                                                         |
 | A malformed parameter (`:`, `:1id`, `:a:b`)                         | `CHO_WEB_INVALID_ROUTE`          | `Invalid route "<route>" of <where>: "<segment>" is not a valid parameter: write ":name", with letters, digits and "_"`                                                                                         |
+| A parameter name twice in one route                                 | `CHO_WEB_INVALID_ROUTE`          | `Invalid route "<route>" of <where>: the parameter ":<name>" is there twice`                                                                                                                                    |
+| A parameter name at two levels of a route                           | `CHO_WEB_INVALID_ROUTE`          | `Invalid route "<path>" of <Class>.<method>: the parameter ":<name>" is there twice, at two levels of the route. Give one of them another name`                                                                 |
 | `Param("x")` names no parameter of the path                         | `CHO_WEB_UNKNOWN_PARAM`          | `@Args() of <Controller.method>: Param("x") is not a parameter of the route "<path>"`                                                                                                                           |
 | A controller with two methods for one of the four socket decorators | `CHO_WEB_INVALID_SOCKET`         | `Controller <Name> has two @WsMessage() methods, <a> and <b>: a controller has one socket, and one method for each of its events. Put the second socket in a controller of its own`                             |
 | Event methods in a controller with no `@Ws` method                  | `CHO_WEB_INVALID_SOCKET`         | `Controller <Name> has @WsOpen(), @WsMessage() and no @Ws() method: the events of a socket need the method that upgrades the request`                                                                           |

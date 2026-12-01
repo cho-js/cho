@@ -70,6 +70,15 @@ describe("assert_route, the route syntax", () => {
     // a ":" that does not start the segment is a plain character
     assert.doesNotThrow(() => assert_route("a:b", "test"));
   });
+
+  it("refuses a parameter name that is there twice", () => {
+    assert.throws(() => assert_route("users/:id/posts/:id", "test"), {
+      code: "CHO_WEB_INVALID_ROUTE",
+      message:
+        'Invalid route "users/:id/posts/:id" of test: the parameter ":id" is there twice',
+    });
+    assert.doesNotThrow(() => assert_route(":id/id/:ID", "test"));
+  });
 });
 
 describe("normalize_route", () => {
