@@ -957,7 +957,8 @@ starts and stops.
 - **`close()`** stops receiving messages, waits for the ones that are being
   handled, disconnects, and then disposes the instances of the application, in
   reverse creation order. Calling it again returns the same close. It can be
-  called without `start()`. `await using` works too.
+  called without `start()`: the linker is stopped then too, so a connection its
+  sender made to publish is closed. `await using` works too.
 - Once `close()` is called, `start()` and `handle()` reject. What the linker
   still delivers is handled until the linker has stopped, and refused after
   that: a message is never handled on instances that are being disposed.
@@ -1261,6 +1262,9 @@ interface Linked<T> {
   stop(): Promise<void>; //    stop receiving, wait for what is handled, disconnect
 }
 ```
+
+`stop()` is also called when `start()` was not called, or failed: it releases
+what the linker opened by then, and does nothing when that is nothing.
 
 `link()` does no I/O: it is called by `create`, which must not need a broker.
 

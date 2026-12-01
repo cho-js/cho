@@ -101,7 +101,8 @@ export interface Linked<T> {
 
   /**
    * Stop receiving messages, wait for the ones that are being handled, and
-   * disconnect.
+   * disconnect. It is also called when `start()` was not, or failed: it then
+   * releases what was opened, such as the connection a sender made.
    */
   stop(): Promise<void>;
 }

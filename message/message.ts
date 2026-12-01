@@ -539,12 +539,12 @@ export class ChoMessage<T = unknown> {
   /** What `close()` does, once. */
   async #shutdown(): Promise<void> {
     try {
-      if (this.#start) {
-        // A start that is still connecting ends first; one that failed may
-        // have left something to stop.
-        await this.#start.catch(() => {});
-        await this.linked.stop();
-      }
+      // A start that is still connecting ends first; one that failed may
+      // have left something to stop.
+      await this.#start?.catch(() => {});
+      // Also for a linker that was not started: its sender connects on its
+      // own, the first time something is sent.
+      await this.linked.stop();
     } finally {
       // The linker has stopped: what still comes is refused.
       this.#closed = true;
