@@ -3,6 +3,13 @@
 //
 // Copyright 2018-2026 the Deno authors. MIT license.
 // This module is browser compatible.
+//
+// Changed here, each with a test in `parse-args_test.ts`:
+// - an empty word is the value of the flag before it (`--mode "" x`), and is
+//   not a positional as well;
+// - `-f=false` of a boolean flag is `false`, as `--force=false` is;
+// - a negative number (`-5`) is a value or a positional, not the flag `5`,
+//   unless a flag of that digit is declared.
 
 /**
  * Command line arguments parser based on
@@ -437,6 +444,8 @@ const FLAG_NAME_REGEXP = /^--[^=]+$/;
 const SPECIAL_CHAR_REGEXP = /\W/;
 
 const NON_WHITESPACE_REGEXP = /\S/;
+/** A negative number, such as `-5`, `-1.5` or `-2e3`. */
+const NEGATIVE_NUMBER_REGEXP = /^-(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i;
 
 function isNumber(string: string): boolean {
   return NON_WHITESPACE_REGEXP.test(string) && Number.isFinite(Number(string));
@@ -712,6 +721,20 @@ export function parseArgs<
 
   const argv: Args = { _: [] };
 
+  /**
+   * Whether a word is a negative number that is a value: `-5`, unless a flag
+   * named by its first digit is declared (`-1` of `boolean: ["1"]`).
+   */
+  function isNegativeNumber(arg: string): boolean {
+    const digit = arg[1]!;
+    return NEGATIVE_NUMBER_REGEXP.test(arg) &&
+      !booleanSet.has(digit) &&
+      !stringSet.has(digit) &&
+      !collectSet.has(digit) &&
+      !negatableSet.has(digit) &&
+      !aliasMap.has(digit);
+  }
+
   function setArgument(
     key: string,
     value: string | number | boolean,
@@ -753,7 +776,9 @@ export function parseArgs<
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
 
-    const groups = arg.match(FLAG_REGEXP)?.groups;
+    const groups = isNegativeNumber(arg)
+      ? undefined
+      : arg.match(FLAG_REGEXP)?.groups;
 
     if (groups) {
       const { doubleDash, negated } = groups;
@@ -777,11 +802,11 @@ export function parseArgs<
 
         const next = args[i + 1];
 
-        if (next) {
+        if (next !== undefined) {
           if (
             !booleanSet.has(key) &&
             !allBools &&
-            !next.startsWith("-") &&
+            (!next.startsWith("-") || isNegativeNumber(next)) &&
             (!aliasMap.has(key) || !aliasIsBoolean(aliasMap, booleanSet, key))
           ) {
             value = next;
@@ -820,7 +845,13 @@ export function parseArgs<
         if (LETTER_REGEXP.test(letter)) {
           const groups = VALUE_REGEXP.exec(next)?.groups;
           if (groups) {
-            setArgument(letter, groups.value!, arg, true);
+            const value = groups.value!;
+            setArgument(
+              letter,
+              booleanSet.has(letter) ? parseBooleanString(value) : value,
+              arg,
+              true,
+            );
             continue argsLoop;
           }
           if (NUMBER_REGEXP.test(next)) {
@@ -841,9 +872,9 @@ export function parseArgs<
 
       const nextArg = args[i + 1];
 
-      if (nextArg) {
+      if (nextArg !== undefined) {
         if (
-          !HYPHEN_REGEXP.test(nextArg) &&
+          (!HYPHEN_REGEXP.test(nextArg) || isNegativeNumber(nextArg)) &&
           !booleanSet.has(key) &&
           (!aliasMap.has(key) || !aliasIsBoolean(aliasMap, booleanSet, key))
         ) {

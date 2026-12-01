@@ -204,6 +204,13 @@ copy(ctx: ChoCommandContext) {
   by a word that is not a flag, it takes it as its value (`--out dir` gives
   `out: "dir"`), and a value that looks like a number becomes one (`--mode=644`
   gives `644`). Declare the flag (section 3.3) to decide instead.
+- **A negative number is not a flag**: `add -5 3` has the positionals `-5` and
+  `3`, and `--offset -5` gives `offset` the value `-5`. A flag named by a digit
+  is one when it is declared (`boolean: ["1"]` for `-1`).
+- **An empty word is a value**: `--mode ""` gives `mode: ""` for a flag that
+  takes a value.
+- **A boolean flag reads `=false` in both forms**: `--force=false` and
+  `-f=false` are `false`.
 
 ### 3.2 Reserved flags: `--help` and `--version`
 
@@ -709,4 +716,6 @@ given to the error handler as it is. The vendored parser
   against section 7 and against the tests.
 - **Parsing.** `parseArgs` is a vendored copy of `@std/cli/parse-args`
   (`command/lib/parse-args.ts`), so the package has no dependency besides
-  `@chojs/core`.
+  `@chojs/core`. It is changed in three places, listed at the top of the file:
+  an empty word as a value, `-f=false` of a boolean flag, and negative numbers.
+  `command/lib/parse-args_test.ts` holds them, and what the package relies on.
