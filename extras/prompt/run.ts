@@ -21,6 +21,14 @@ import type { ChoPromptKey, ChoPromptTerminal } from "./types.ts";
 const busy = new WeakSet<ChoPromptTerminal>();
 
 /**
+ * The keys that were typed ahead on a terminal: they came while a question
+ * was open, after the key that answered it. The next question of the
+ * terminal starts with them, as a terminal gives what is typed to whoever
+ * reads next.
+ */
+const ahead = new WeakMap<ChoPromptTerminal, ChoPromptKey[]>();
+
+/**
  * Ask a question on a terminal.
  *
  * @typeParam S The state of the question.
@@ -95,8 +103,17 @@ export function ask<S, T>(
   return new Promise<T>((resolve, reject) => {
     let close: (() => void) | undefined;
     let ended = false;
-    /** The keys are handled one after the other: a check may take time. */
-    let queue: Promise<void> = Promise.resolve();
+    /** The keys that wait: they are handled one after the other. */
+    const keys: ChoPromptKey[] = [];
+    /** Set while the keys are handled: a check may take time. */
+    let handling: Promise<void> | undefined;
+
+    /** Keep keys for the next question of the terminal. */
+    const keep = (typed: ChoPromptKey[]) => {
+      if (typed.length > 0) {
+        ahead.set(terminal, [...(ahead.get(terminal) ?? []), ...typed]);
+      }
+    };
 
     /** End the question: its last line, and the terminal put back. */
     const end = (line: string | undefined, settle: () => void) => {
@@ -104,6 +121,8 @@ export function ask<S, T>(
         return;
       }
       ended = true;
+      // Before the answer is given: the next question may be asked at once.
+      keep(keys.splice(0));
       try {
         terminal.write(
           (line === undefined ? CODES.start : erase() + line) + CODES.line +
@@ -129,9 +148,6 @@ export function ask<S, T>(
     const fail = (error: unknown) => end(undefined, () => reject(error));
 
     const handle = async (key: ChoPromptKey) => {
-      if (ended) {
-        return;
-      }
       if (is_ctrl(key, "c")) {
         return cancel();
       }
@@ -161,13 +177,48 @@ export function ask<S, T>(
       );
     };
 
+    /** Handle the keys that wait, until the question ends. */
+    const drain = async () => {
+      try {
+        while (!ended && keys.length > 0) {
+          await handle(keys.shift()!);
+        }
+      } catch (error) {
+        fail(error);
+      } finally {
+        handling = undefined;
+      }
+    };
+
+    /**
+     * Take a key. A terminal gives the keys of one read at once (a paste, a
+     * fast typist): those that come after the one that answers are kept for
+     * the next question.
+     *
+     * @returns A promise that resolves when the key was handled, or kept.
+     */
+    const press = (key: ChoPromptKey): Promise<void> => {
+      if (ended) {
+        keep([key]);
+        return Promise.resolve();
+      }
+      keys.push(key);
+      return handling ??= drain();
+    };
+
     try {
       // The keys are read before the question is drawn: what is typed while
       // it appears is neither lost nor echoed by the terminal.
-      close = terminal.open((key) =>
-        queue = queue.then(() => handle(key)).catch(fail)
-      );
+      close = terminal.open(press);
       draw(question.frame(state, style));
+      // What was typed ahead of this question comes first.
+      const typed = ahead.get(terminal);
+      if (typed) {
+        ahead.delete(terminal);
+        for (const key of typed) {
+          void press(key);
+        }
+      }
     } catch (error) {
       fail(error);
     }
