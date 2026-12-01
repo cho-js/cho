@@ -801,6 +801,10 @@ to it**: `cho generate controller users` writes the class `Users`, in
 - **A name** is letters and digits, starting with a letter, in `camelCase`,
   `PascalCase` or `kebab-case`: 64 characters at most. Anything else is
   `CHO_CLI_INVALID_NAME`.
+- **A name whose class is a name its file imports** is `CHO_CLI_INVALID_NAME`
+  too: `Action`, `Controller`, `Get`, `Help`, `Injectable`, `Module` and
+  `Subscribe`. `cho generate module module` would write a file that imports
+  `Module` and declares a class `Module`, which does not compile.
 - **The words of a name** are cut at each `-`, and before each capital letter
   that starts a word. The file is the words in lower case, with `-` between
   them. The class is the words, each with a capital first letter.

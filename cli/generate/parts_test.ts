@@ -10,8 +10,10 @@ import {
   file_name,
   part_mistake,
   PARTS,
+  TAKEN,
   words_of,
 } from "./parts.ts";
+import { PART_TEMPLATES } from "./templates.gen.ts";
 
 describe("the parts", () => {
   it("are a controller, a service and a module", () => {
@@ -46,6 +48,47 @@ describe("part_mistake", () => {
         name,
       );
     }
+  });
+
+  it("refuses a name whose class is one its file imports", () => {
+    // `cho generate module module` would write `import { Module }` and
+    // `export class Module {}` in one file: it does not compile
+    const names = ["module", "Module", "controller", "injectable", "get"];
+    for (const name of names) {
+      const of_class = class_name(name);
+      assert.equal(
+        part_mistake(name),
+        `The class would be ${of_class}, a name its file imports from the ` +
+          `framework: another name, such as users${of_class}`,
+        name,
+      );
+    }
+    // a name that only has one of them in it is a name
+    for (const name of ["users-module", "getter", "helpDesk", "modules"]) {
+      assert.equal(part_mistake(name), undefined, name);
+    }
+  });
+
+  it("knows every name the templates import", () => {
+    const imported = new Set<string>();
+    for (const parts of Object.values(PART_TEMPLATES)) {
+      for (const files of Object.values(parts)) {
+        for (const text of Object.values(files)) {
+          for (const [, names] of text.matchAll(/import \{([^}]+)\} from/g)) {
+            for (const name of names!.split(",")) {
+              imported.add(name.trim());
+            }
+          }
+        }
+      }
+    }
+    // the name of a class starts with a capital letter: `describe` and
+    // `assert` are never one
+    const classes = [...imported].filter((name) =>
+      /^[A-Z]/.test(name) && name !== "__Name__"
+    );
+    assert.ok(classes.length > 0);
+    assert.deepEqual(classes.sort(), [...TAKEN].sort());
   });
 
   it("refuses no name, and one that is too long", () => {
