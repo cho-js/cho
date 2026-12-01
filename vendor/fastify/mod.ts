@@ -172,11 +172,14 @@ function answer(route: Route, bodiless: boolean) {
     if (ANSWERED.has(reply)) {
       return reply;
     }
-    return reply.send(
-      bodiless && response.body !== null
-        ? new Response(null, response)
-        : response,
-    );
+    if (bodiless && response.body !== null) {
+      const { body } = response;
+      const head = new Response(null, response);
+      // Nobody reads the body: what produces it is told to stop.
+      body.cancel().catch(() => {});
+      return reply.send(head);
+    }
+    return reply.send(response);
   };
 }
 

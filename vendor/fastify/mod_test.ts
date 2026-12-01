@@ -280,6 +280,26 @@ suite("FastifyLinker.link", () => {
     assert.equal((await send(linked, "/posted", "HEAD")).status, 404);
   });
 
+  it("cancels the body of a GET route that answers a HEAD request", async () => {
+    let cancelled = 0;
+    const linked = new FastifyLinker().link([{
+      ...echo("GET", "/stream"),
+      handle: () =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream({ cancel: () => void cancelled++ }),
+            { headers: { "x-route": "stream" } },
+          ),
+        ),
+    }]);
+    const head = await send(linked, "/stream", "HEAD");
+    assert.deepEqual(
+      [head.status, head.headers.get("x-route"), await head.text()],
+      [200, "stream", ""],
+    );
+    assert.equal(cancelled, 1);
+  });
+
   it("sends the status, the headers and the body of the response", async () => {
     const linked = new FastifyLinker().link([
       {

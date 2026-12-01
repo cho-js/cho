@@ -299,7 +299,8 @@ The adapter MUST NOT catch a rejection of `Route.handle` (section 9).
   its status, its headers and its body. A body that is a stream is sent as it
   comes.
 - A `HEAD` request that a `GET` route answers (section 6.3) MUST be sent with
-  the status and the headers of the response, and no body.
+  the status and the headers of the response, and no body. The body MUST be
+  cancelled, so that what produces it stops.
 
 ## 8. Matching
 
