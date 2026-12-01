@@ -282,6 +282,10 @@ describe("docsPage", () => {
         "javascript:alert(1)",
         " JavaScript:alert(1)",
         "data:text/html,x",
+        // as a browser reads a URL: tabs and line breaks are not there
+        "java\tscript:alert(1)",
+        "j\na\rvascript:alert(1)",
+        "\x01javascript:alert(1)",
       ]
     ) {
       const page = docsPage(

@@ -335,7 +335,9 @@ How the page is made:
 - **Light and dark** follow the browser (`prefers-color-scheme`), and the page
   is readable at the width of a phone.
 - **Everything that comes from the document is escaped.** A URL of the document
-  is a link only when it is `http`, `https` or `mailto`, or has no scheme.
+  is a link only when it is `http`, `https` or `mailto`, or has no scheme. The
+  scheme is read as a browser reads it: without the tabs and the line breaks of
+  the URL, and without the control characters and the spaces at its start.
 - **A description is shown as it is written**, with its line breaks. AsyncAPI
   lets a description be Markdown: it is not rendered.
 - **Any document is shown**, also one the application changed: a reference that

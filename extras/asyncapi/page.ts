@@ -163,12 +163,20 @@ function follow(document: AsyncApiDocument, reference: unknown): unknown {
  * A URL a link can go to: `http`, `https` or `mailto`, or one with no scheme,
  * which stays on the site of the page. Any other (a `javascript:` URL) is
  * not a link.
+ *
+ * The scheme is read as a browser reads it: a tab or a line break anywhere in
+ * the URL is not there for it, nor are the control characters and the spaces
+ * at its start. So `java\tscript:` is `javascript:` here too.
  */
 function link_href(url: unknown): string | undefined {
   if (typeof url !== "string" || url === "") {
     return undefined;
   }
-  const scheme = /^\s*([A-Za-z][A-Za-z0-9+.-]*):/.exec(url)?.[1];
+  const read = url
+    .replace(/[\t\n\r]/g, "")
+    // deno-lint-ignore no-control-regex
+    .replace(/^[\x00-\x20]+/, "");
+  const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(read)?.[1];
   return scheme === undefined ||
       ["http", "https", "mailto"].includes(scheme.toLowerCase())
     ? url
