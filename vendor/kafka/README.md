@@ -107,7 +107,7 @@ again.
 | `retries`     | `3`           | how many times a failed message is tried again                                             |
 | `retryDelay`  | `1000`        | the milliseconds before a retry: a number, or a function of the retry (`1` for the first)  |
 | `deadLetter`  | none          | the topic of the dead messages: a name, or a function of the topic of the message          |
-| `concurrency` | `1`           | how many messages are in hand at once                                                      |
+| `concurrency` | `1`           | how many partitions have a message running at once                                         |
 | `onFatal`     | throws        | called when the consumer stopped by itself                                                 |
 | `client`      | none          | the connection options of the client library: `tls`, `sasl`, `connectTimeout`, …           |
 | `consume`     | none          | more consumer options of the client library: `sessionTimeout`, `maxBytes`, `maxWaitTime`,… |
@@ -189,9 +189,12 @@ created(ctx: ChoMessageContext) {/* ... */}
 
 - The messages of **one partition** are handled one at a time, in the order of
   the partition, whatever `concurrency` is.
-- `concurrency` is how many messages, of **different partitions**, are in hand
-  at once. With `1`, the default, the application handles one message at a time:
-  a message that waits for its retry holds the others back.
+- `concurrency` is how many messages, of **different partitions**, run at once.
+  With `1`, the default, the application handles one message at a time: a
+  message that waits for its retry holds the others back. Kafka gives the
+  messages of a partition together, so with more than `1` the adapter reads
+  ahead, up to 1024 messages, to find the next partition: those that wait behind
+  another of their partition take no place.
 - A message is committed when it is settled, each one by itself.
 
 Delivery is **at least once**: a message is handled again when the application

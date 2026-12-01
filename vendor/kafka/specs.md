@@ -52,7 +52,12 @@ library through three small interfaces, so its tests need no broker.
 ## 3. A message, step by step
 
 1. The stream gives a message. It waits for the message before it in its
-   partition, and for a free place when `concurrency` messages are in hand.
+   partition. A message that starts a partition waits for a free place when
+   `concurrency` partitions have a message running: a message that waits behind
+   another of its partition takes no place, so the next partition of the stream
+   can start. The adapter reads ahead no further than 1024 messages in hand,
+   running or waiting. A message that still waits when its stream ends (a
+   rebalance) is not handled, and not committed: Kafka delivers it again.
 2. `route.handle(delivery, { message, attempt })` is called.
 3. It resolves: the offset is committed. What it resolves with, the reply of the
    handler, is dropped: Kafka has no replies. The debug log says so once for a
