@@ -34,6 +34,33 @@ const INTERNAL_ERROR = 1011;
 /** The close code of a socket of an application that closes: Going Away. */
 export const GOING_AWAY = 1001;
 
+/** The bytes of a reason a close frame holds: 125 of a control frame, less the code. */
+const REASON_MAX = 123;
+
+/**
+ * Cut a close reason to what a close frame holds. A standard `WebSocket`
+ * refuses a longer one, and the code is lost with it.
+ *
+ * @param reason The reason the application gave.
+ * @returns The reason, cut at a character when it is above 123 bytes of
+ *   UTF-8.
+ */
+function cut_reason(reason: string): string {
+  // Three bytes at most for a UTF-16 unit: a short reason is not encoded.
+  if (reason.length * 3 <= REASON_MAX) {
+    return reason;
+  }
+  const bytes = new TextEncoder().encode(reason);
+  if (bytes.byteLength <= REASON_MAX) {
+    return reason;
+  }
+  let end = REASON_MAX;
+  while (end > 0 && (bytes[end]! & 0xc0) === 0x80) {
+    end--;
+  }
+  return new TextDecoder().decode(bytes.subarray(0, end));
+}
+
 /**
  * Report an error of a socket. There is nobody to answer it, as an adapter
  * answers `500` for a route that rejects, so it is never silent: it goes to
@@ -331,12 +358,14 @@ export class Connection {
    * that wait.
    *
    * @param code The close code.
-   * @param reason The reason.
+   * @param reason The reason. It is cut to the 123 bytes a close frame
+   *   holds: the client, and `@WsClose`, get what was sent.
    */
   close(code: number, reason: string): void {
     if (this.#closing) {
       return;
     }
+    reason = cut_reason(String(reason));
     this.#sending = false;
     try {
       this.#io.close(code, reason);

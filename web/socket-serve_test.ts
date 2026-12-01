@@ -349,6 +349,26 @@ served(`a socket, served on ${RUNTIME}`, () => {
     await stop(server, app);
   });
 
+  it("cuts a reason a close frame cannot hold, and keeps the code", async () => {
+    const closes: unknown[] = [];
+    // 122 bytes, then a character of two: 124 bytes.
+    const long = "x".repeat(122) + "é";
+    const { app, server } = await start(chat({
+      message(_data: unknown, socket: ChoWebSocket) {
+        socket.close(4000, long);
+      },
+      close: (code: number, reason: string) => void closes.push([code, reason]),
+    }));
+    const client = connect(server);
+    await client.opened;
+    client.ws.send("anything");
+    const sent = "x".repeat(122);
+    assert.deepEqual(await client.closed, { code: 4000, reason: sent });
+    await until(() => closes.length === 1, "@WsClose");
+    assert.deepEqual(closes, [[4000, sent]]);
+    await stop(server, app);
+  });
+
   it("closes a socket whose method throws with 1011", async () => {
     const closes: number[] = [];
     let client!: Client;

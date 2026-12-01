@@ -833,7 +833,7 @@ its own run before it, and it has `@Args`, `validate()` and `@Catch`.
 | `ctx`                   | the `ChoWebContext` of the request that was upgraded           |
 | `open`                  | whether the socket is open: `false` once either side closed it |
 | `send(data)`            | sends a message, converted as a returned value is              |
-| `close(code?, reason?)` | closes the socket: `1000` and no reason by default             |
+| `close(code?, reason?)` | closes the socket: `1000` and no reason by default (see below) |
 | `native`                | the socket of the runtime (section 6)                          |
 
 - **The data of a connection is the context of its request.** A controller is
@@ -844,6 +844,9 @@ its own run before it, and it has `@Args`, `validate()` and `@Catch`.
 - **It is one object for a connection**, for its whole life: keep it in a `Set`
   to send to the sockets of a room.
 - `send` and `close` do nothing on a socket that is not open.
+- **A reason is cut to 123 bytes of UTF-8**, at a character: it is what a close
+  frame holds. The client and `@WsClose` get the reason that was sent, with the
+  code, on every runtime.
 - `data` is a string for a text message and a `Uint8Array` for a binary one, on
   every runtime.
 
