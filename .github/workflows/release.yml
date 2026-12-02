@@ -4,7 +4,8 @@
 #    conventional commits since the last release: version bumps in each
 #    package's deno.json, and CHANGELOG.md entries.
 # 2. Merging that pull request tags a GitHub release per package
-#    (core-v3.0.0, command-v3.0.0, ...), then publishes to JSR.
+#    (core-v3.0.0, command-v3.0.0, ...), checks the code, then publishes to
+#    JSR.
 #
 # `deno publish` from the workspace root publishes every package whose version
 # is not on JSR yet, and skips the others.
@@ -49,13 +50,16 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  publish:
+  # The checks run the code of the repository, and of what it depends on. They
+  # have a job of their own, which cannot publish: the identity that JSR and
+  # npm trust (`id-token`) is given to `publish` alone, and `publish` runs
+  # no test.
+  verify:
     needs: release-please
     if: ${{ needs.release-please.outputs.releases_created == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # JSR and npm authenticate GitHub Actions with OIDC
     steps:
       - uses: actions/checkout@v7
 
@@ -71,6 +75,23 @@ jobs:
           deno check .
           deno lint
           deno task test
+
+  publish:
+    needs: [release-please, verify]
+    if: ${{ needs.release-please.outputs.releases_created == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # JSR and npm authenticate GitHub Actions with OIDC
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Install
+        run: deno install
 
       - name: Publish to JSR
         run: deno publish
