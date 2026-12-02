@@ -6,16 +6,15 @@
 The only cross-platform, cross-runtime, decorator-based framework for building modular applications in TypeScript.
 </p>
 
-
 [![Release](https://github.com/cho-js/cho/actions/workflows/release.yml/badge.svg)](https://github.com/cho-js/cho/actions/workflows/release.yml)
 [![CI](https://github.com/cho-js/cho/actions/workflows/ci.yml/badge.svg)](https://github.com/cho-js/cho/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
 # CHO
 
-CHO (chō) is an enterprise ready decorator-based framework for building modular applications. It
-uses modern JavaScript decorators to provide a clean
-and efficient way to define the structure of an application.
+CHO (chō) is an enterprise ready decorator-based framework for building modular
+applications. It uses modern JavaScript decorators to provide a clean and
+efficient way to define the structure of an application.
 
 ### Main features
 
@@ -56,7 +55,10 @@ and efficient way to define the structure of an application.
 
 ### Portability
 
-CHO applications can run on multiple JavaScript runtimes, including **Node.js**, **Deno**, **Bun**, and **Cloudflare Workers**. This allows developers to write code once and deploy it anywhere, without worrying about runtime-specific issues.
+CHO applications can run on multiple JavaScript runtimes, including **Node.js**,
+**Deno**, **Bun**, and **Cloudflare Workers**. This allows developers to write
+code once and deploy it anywhere, without worrying about runtime-specific
+issues.
 
 <p align="center">
   <img src="./assets/node.png" height="50"  alt="Node.js Logo" />
@@ -65,46 +67,45 @@ CHO applications can run on multiple JavaScript runtimes, including **Node.js**,
   <img src="./assets/cf.png"  height="50" alt="Cloudflare Workers Logo" />
 </p>
 
-
 ## A quick look
 
 An HTTP application:
 
 ```ts
 import {
-    ChoWeb,
-    type ChoWebContext,
-    Controller,
-    Get,
-    Injectable,
-    Module,
+  ChoWeb,
+  type ChoWebContext,
+  Controller,
+  Get,
+  Injectable,
+  Module,
 } from "@chojs/web";
 import { serve } from "@chojs/web/serve";
 
 @Injectable()
 class UserStore {
-    find(id: string) {
-        return {id, name: "Ada"};
-    }
+  find(id: string) {
+    return { id, name: "Ada" };
+  }
 }
 
-@Controller({route: "users", dependencies: [UserStore]})
+@Controller({ route: "users", dependencies: [UserStore] })
 class UsersController {
-    constructor(readonly store: UserStore) {
-    }
+  constructor(readonly store: UserStore) {
+  }
 
-    @Get(":id") // GET /users/42
-    get(ctx: ChoWebContext) {
-        return this.store.find(ctx.params.id!); // sent as JSON
-    }
+  @Get(":id") // GET /users/42
+  get(ctx: ChoWebContext) {
+    return this.store.find(ctx.params.id!); // sent as JSON
+  }
 }
 
-@Module({providers: [UserStore], controllers: [UsersController]})
+@Module({ providers: [UserStore], controllers: [UsersController] })
 class App {
 }
 
 const app = await ChoWeb.create(App);
-await serve(app, {port: 3000}); // the same file runs on Deno, Node.js and Bun
+await serve(app, { port: 3000 }); // the same file runs on Deno, Node.js and Bun
 ```
 
 A command-line application, with the same modules, controllers and providers:
@@ -112,28 +113,28 @@ A command-line application, with the same modules, controllers and providers:
 ```ts
 import process from "node:process";
 import {
-    Action,
-    ChoCommand,
-    type ChoCommandContext,
-    Controller,
-    Help,
-    Module,
+  Action,
+  ChoCommand,
+  type ChoCommandContext,
+  Controller,
+  Help,
+  Module,
 } from "@chojs/command";
 
 @Controller()
 class Greeter {
-    @Help("Say hello")
-    @Action("hello", {string: ["name"]})
-    hello(ctx: ChoCommandContext) {
-        console.log(`Hello, ${ctx.args.name ?? "world"}!`);
-    }
+  @Help("Say hello")
+  @Action("hello", { string: ["name"] })
+  hello(ctx: ChoCommandContext) {
+    console.log(`Hello, ${ctx.args.name ?? "world"}!`);
+  }
 }
 
-@Module({controllers: [Greeter]})
+@Module({ controllers: [Greeter] })
 class App {
 }
 
-const app = ChoCommand.create(App, {name: "greet"});
+const app = ChoCommand.create(App, { name: "greet" });
 const code = await app.run(process.argv.slice(2)); // greet hello --name you
 await app.close();
 process.exit(code);
@@ -166,9 +167,9 @@ cho serve      # runs the application, and again when a file changes
 ```
 
 `cho new` writes a web application, a command-line tool or a message consumer,
-with its tests, and it runs as it is. The workspace is the same on Deno, on Node.js and on Bun: the
-runtime you choose is the one `cho` installs and runs with, and another one can
-take over later.
+with its tests, and it runs as it is. The workspace is the same on Deno, on
+Node.js and on Bun: the runtime you choose is the one `cho` installs and runs
+with, and another one can take over later.
 
 Then, in the workspace:
 
@@ -181,8 +182,8 @@ cho add                         # another application, or a library
 
 ### In a project of your own
 
-Pick the package for what you are building, and add it to the project; it
-brings everything an application needs:
+Pick the package for what you are building, and add it to the project; it brings
+everything an application needs:
 
 ```sh
 # an HTTP application
@@ -209,16 +210,15 @@ application needs nothing else. To match requests with another HTTP library,
 give `ChoWeb.create` the linker of an adapter:
 
 | Router                                                | Runs on                                                                |
-|-------------------------------------------------------|------------------------------------------------------------------------|
+| ----------------------------------------------------- | ---------------------------------------------------------------------- |
 | [Built in](./web/README.md#the-built-in-router)       | Deno, Node.js 24, Bun 1.3.4 and Cloudflare Workers: tested on the four |
 | [`@chojs/vendor-hono`](./vendor/hono/README.md)       | Deno, Node.js, Bun and edge runtimes                                   |
 | [`@chojs/vendor-fastify`](./vendor/fastify/README.md) | Node.js only                                                           |
 
-`@chojs/message` is connected to its broker by an adapter, a package of its
-own:
+`@chojs/message` is connected to its broker by an adapter, a package of its own:
 
 | Broker       | Adapter                                           | Runs on                         |
-|--------------|---------------------------------------------------|---------------------------------|
+| ------------ | ------------------------------------------------- | ------------------------------- |
 | Apache Kafka | [`@chojs/vendor-kafka`](./vendor/kafka/README.md) | Node.js; tested on Deno and Bun |
 | NATS         | [`@chojs/vendor-nats`](./vendor/nats/README.md)   | Deno, Node.js and Bun           |
 
@@ -227,22 +227,22 @@ own:
 The name of a package links to its guide, and the specification is its full
 description.
 
-| Package                                               | Version                                                                                     | For                                                                   | Specification                      |
-|-------------------------------------------------------|---------------------------------------------------------------------------------------------|-----------------------------------------------------------------------|------------------------------------|
-| [`@chojs/web`](./web/README.md)                       | [![JSR](https://jsr.io/badges/@chojs/web)](https://jsr.io/@chojs/web)                       | HTTP applications                                                     | [specs](./web/specs.md)            |
-| [`@chojs/command`](./command/README.md)               | [![JSR](https://jsr.io/badges/@chojs/command)](https://jsr.io/@chojs/command)               | Command-line applications                                             | [specs](./command/specs.md)        |
-| [`@chojs/message`](./message/README.md)               | [![JSR](https://jsr.io/badges/@chojs/message)](https://jsr.io/@chojs/message)               | Applications that handle the messages of a broker, such as Kafka      | [specs](./message/specs.md)        |
-| [`@chojs/vendor-cho`](./vendor/cho/README.md)         | [![JSR](https://jsr.io/badges/@chojs/vendor-cho)](https://jsr.io/@chojs/vendor-cho)         | Middlewares for the built-in router of `@chojs/web`, such as CORS     | [specs](./vendor/cho/specs.md)     |
-| [`@chojs/vendor-hono`](./vendor/hono/README.md)       | [![JSR](https://jsr.io/badges/@chojs/vendor-hono)](https://jsr.io/@chojs/vendor-hono)       | Running `@chojs/web` on [Hono](https://hono.dev)                      | [specs](./vendor/hono/specs.md)    |
-| [`@chojs/vendor-fastify`](./vendor/fastify/README.md) | [![JSR](https://jsr.io/badges/@chojs/vendor-fastify)](https://jsr.io/@chojs/vendor-fastify) | Running `@chojs/web` on [Fastify](https://fastify.dev) (Node.js only) | [specs](./vendor/fastify/specs.md) |
-| [`@chojs/vendor-kafka`](./vendor/kafka/README.md)     | [![JSR](https://jsr.io/badges/@chojs/vendor-kafka)](https://jsr.io/@chojs/vendor-kafka)     | Running `@chojs/message` on Apache Kafka (tested on Deno and Bun too) | [specs](./vendor/kafka/specs.md)   |
-| [`@chojs/vendor-nats`](./vendor/nats/README.md)       | [![JSR](https://jsr.io/badges/@chojs/vendor-nats)](https://jsr.io/@chojs/vendor-nats)       | Running `@chojs/message` on [NATS](https://nats.io), with replies     | [specs](./vendor/nats/specs.md)    |
-| [`@chojs/openapi`](./extras/openapi/README.md)        | [![JSR](https://jsr.io/badges/@chojs/openapi)](https://jsr.io/@chojs/openapi)               | The OpenAPI document of a `@chojs/web` application, and its page      | [specs](./extras/openapi/specs.md) |
+| Package                                               | Version                                                                                     | For                                                                   | Specification                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------- |
+| [`@chojs/web`](./web/README.md)                       | [![JSR](https://jsr.io/badges/@chojs/web)](https://jsr.io/@chojs/web)                       | HTTP applications                                                     | [specs](./web/specs.md)             |
+| [`@chojs/command`](./command/README.md)               | [![JSR](https://jsr.io/badges/@chojs/command)](https://jsr.io/@chojs/command)               | Command-line applications                                             | [specs](./command/specs.md)         |
+| [`@chojs/message`](./message/README.md)               | [![JSR](https://jsr.io/badges/@chojs/message)](https://jsr.io/@chojs/message)               | Applications that handle the messages of a broker, such as Kafka      | [specs](./message/specs.md)         |
+| [`@chojs/vendor-cho`](./vendor/cho/README.md)         | [![JSR](https://jsr.io/badges/@chojs/vendor-cho)](https://jsr.io/@chojs/vendor-cho)         | Middlewares for the built-in router of `@chojs/web`, such as CORS     | [specs](./vendor/cho/specs.md)      |
+| [`@chojs/vendor-hono`](./vendor/hono/README.md)       | [![JSR](https://jsr.io/badges/@chojs/vendor-hono)](https://jsr.io/@chojs/vendor-hono)       | Running `@chojs/web` on [Hono](https://hono.dev)                      | [specs](./vendor/hono/specs.md)     |
+| [`@chojs/vendor-fastify`](./vendor/fastify/README.md) | [![JSR](https://jsr.io/badges/@chojs/vendor-fastify)](https://jsr.io/@chojs/vendor-fastify) | Running `@chojs/web` on [Fastify](https://fastify.dev) (Node.js only) | [specs](./vendor/fastify/specs.md)  |
+| [`@chojs/vendor-kafka`](./vendor/kafka/README.md)     | [![JSR](https://jsr.io/badges/@chojs/vendor-kafka)](https://jsr.io/@chojs/vendor-kafka)     | Running `@chojs/message` on Apache Kafka (tested on Deno and Bun too) | [specs](./vendor/kafka/specs.md)    |
+| [`@chojs/vendor-nats`](./vendor/nats/README.md)       | [![JSR](https://jsr.io/badges/@chojs/vendor-nats)](https://jsr.io/@chojs/vendor-nats)       | Running `@chojs/message` on [NATS](https://nats.io), with replies     | [specs](./vendor/nats/specs.md)     |
+| [`@chojs/openapi`](./extras/openapi/README.md)        | [![JSR](https://jsr.io/badges/@chojs/openapi)](https://jsr.io/@chojs/openapi)               | The OpenAPI document of a `@chojs/web` application, and its page      | [specs](./extras/openapi/specs.md)  |
 | [`@chojs/asyncapi`](./extras/asyncapi/README.md)      | [![JSR](https://jsr.io/badges/@chojs/asyncapi)](https://jsr.io/@chojs/asyncapi)             | The AsyncAPI document of a `@chojs/message` application, and its page | [specs](./extras/asyncapi/specs.md) |
-| [`@chojs/dev`](./extras/dev/README.md)                | [![JSR](https://jsr.io/badges/@chojs/dev)](https://jsr.io/@chojs/dev)                       | Development tools: the endpoints of an application, and its graph     | [specs](./extras/dev/specs.md)     |
-| [`@chojs/prompt`](./extras/prompt/README.md)          | [![JSR](https://jsr.io/badges/@chojs/prompt)](https://jsr.io/@chojs/prompt)                 | Questions in a terminal: a text, a yes or no, a choice of a list      | [specs](./extras/prompt/specs.md)  |
-| [`@chojs/cli`](./cli/README.md)                       | [![JSR](https://jsr.io/badges/@chojs/cli)](https://jsr.io/@chojs/cli)                       | `cho`, the command-line tool of the framework                         | [specs](./cli/specs.md)            |
-| [`@chojs/core`](./core/README.md)                     | [![JSR](https://jsr.io/badges/@chojs/core)](https://jsr.io/@chojs/core)                     | The dependency injection engine underneath                            | [specs](./core/specs.md)           |
+| [`@chojs/dev`](./extras/dev/README.md)                | [![JSR](https://jsr.io/badges/@chojs/dev)](https://jsr.io/@chojs/dev)                       | Development tools: the endpoints of an application, and its graph     | [specs](./extras/dev/specs.md)      |
+| [`@chojs/prompt`](./extras/prompt/README.md)          | [![JSR](https://jsr.io/badges/@chojs/prompt)](https://jsr.io/@chojs/prompt)                 | Questions in a terminal: a text, a yes or no, a choice of a list      | [specs](./extras/prompt/specs.md)   |
+| [`@chojs/cli`](./cli/README.md)                       | [![JSR](https://jsr.io/badges/@chojs/cli)](https://jsr.io/@chojs/cli)                       | `cho`, the command-line tool of the framework                         | [specs](./cli/specs.md)             |
+| [`@chojs/core`](./core/README.md)                     | [![JSR](https://jsr.io/badges/@chojs/core)](https://jsr.io/@chojs/core)                     | The dependency injection engine underneath                            | [specs](./core/specs.md)            |
 
 Runnable examples are in [`examples/`](./examples).
 
