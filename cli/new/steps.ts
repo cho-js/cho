@@ -14,7 +14,7 @@
  * @module
  */
 
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { constants } from "node:os";
 import process from "node:process";
 import { cli_error } from "../errors.ts";
@@ -202,11 +202,9 @@ export function run_program(
 ): Promise<number> {
   const plan = spawn_plan(program, args);
   return new Promise((resolve, reject) => {
-    const child = spawn(plan.program, plan.args, {
-      cwd,
-      stdio: "inherit",
-      shell: plan.shell,
-    });
+    // The listeners come before the program: one that is quick may send its
+    // signal before a line after spawn() runs, and a signal that nothing
+    // listens to ends `cho`. No listener is called before spawn() returns.
     const ignore = () => {};
     process.on("SIGINT", ignore);
     // A request to end `cho` alone would leave the program running.
@@ -223,6 +221,17 @@ export function run_program(
       process.off("SIGINT", ignore);
       passed.forEach(([signal, pass]) => process.off(signal, pass));
     };
+    let child: ChildProcess;
+    try {
+      child = spawn(plan.program, plan.args, {
+        cwd,
+        stdio: "inherit",
+        shell: plan.shell,
+      });
+    } catch (cause) {
+      done();
+      throw cause;
+    }
     child.once("error", (cause) => {
       done();
       reject(cli_error(

@@ -178,6 +178,36 @@ describe("run_program", () => {
       }));
   }
 
+  // A machine that is busy gives the program time to send its signal before
+  // the next line of `cho` runs: a listener that is slow to add stands for
+  // it. One added after the program started would come too late, and the
+  // signal would end the tests.
+  it("listens to the signals before it starts the program", {
+    skip: process.platform === "win32",
+  }, () =>
+    with_folder(async (folder) => {
+      const on = process.on;
+      process.on = function (
+        this: typeof process,
+        ...args: Parameters<typeof on>
+      ) {
+        const end = Date.now() + 200;
+        while (Date.now() < end) {
+          // wait, and let nothing else run
+        }
+        return Reflect.apply(on, this, args);
+      } as typeof on;
+      const script = "trap 'exit 9' HUP; kill -HUP $PPID; " +
+        "i=0; while [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; exit 1";
+      let running: Promise<number>;
+      try {
+        running = run_program("sh", ["-c", script], folder);
+      } finally {
+        process.on = on;
+      }
+      assert.equal(await running, 9);
+    }));
+
   it("rejects for a program that is not installed: CHO_CLI_NOT_STARTED", () =>
     with_folder(async (folder) => {
       await assert.rejects(
