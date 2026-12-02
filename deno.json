@@ -34,7 +34,8 @@
     "lineWidth": 80,
     "exclude": [
       "docs/**",
-      "node_modules/**"
+      "node_modules/**",
+      "**/CHANGELOG.md"
     ]
   },
   "compilerOptions": {

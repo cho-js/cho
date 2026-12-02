@@ -85,24 +85,25 @@ deno install   # installs the npm dependencies (hono, fastify, the Kafka and NAT
 Each package is a workspace member with its own `deno.json`, `README.md` and
 tests.
 
-| Folder            | Package                 | What it is                                                                 |
-| ----------------- | ----------------------- | -------------------------------------------------------------------------- |
-| `core/`           | `@chojs/core`           | The dependency injection engine, and shared utilities                      |
-| `command/`        | `@chojs/command`        | Command-line applications                                                  |
-| `web/`            | `@chojs/web`            | HTTP applications                                                          |
-| `message/`        | `@chojs/message`        | Applications that handle the messages of a broker                          |
-| `vendor/cho/`     | `@chojs/vendor-cho`     | Middlewares for the built-in router of `@chojs/web`                        |
-| `vendor/hono/`    | `@chojs/vendor-hono`    | Web adapter on Hono                                                        |
-| `vendor/fastify/` | `@chojs/vendor-fastify` | Web adapter on Fastify (Node.js only)                                      |
-| `vendor/kafka/`   | `@chojs/vendor-kafka`   | Message adapter on Apache Kafka (Node.js; tested on Deno and Bun)          |
-| `vendor/nats/`    | `@chojs/vendor-nats`    | Message adapter on NATS, with replies                                      |
-| `extras/`         |                         | Modules built on the graph of an application ([rules](./extras/README.md)) |
-| `extras/openapi/` | `@chojs/openapi`        | The OpenAPI document of a web application, and its page                    |
-| `extras/dev/`     | `@chojs/dev`            | Development tools: the endpoints of an application, and its graph          |
-| `extras/prompt/`  | `@chojs/prompt`         | Questions in a terminal                                                    |
-| `cli/`            | `@chojs/cli`            | `cho`, the command-line tool of the framework                              |
-| `examples/`       |                         | Runnable examples                                                          |
-| `tools/`          |                         | What the tests need outside a test runner ([README](./tools/README.md))    |
+| Folder             | Package                 | What it is                                                                 |
+| ------------------ | ----------------------- | -------------------------------------------------------------------------- |
+| `core/`            | `@chojs/core`           | The dependency injection engine, and shared utilities                      |
+| `command/`         | `@chojs/command`        | Command-line applications                                                  |
+| `web/`             | `@chojs/web`            | HTTP applications                                                          |
+| `message/`         | `@chojs/message`        | Applications that handle the messages of a broker                          |
+| `vendor/cho/`      | `@chojs/vendor-cho`     | Middlewares for the built-in router of `@chojs/web`                        |
+| `vendor/hono/`     | `@chojs/vendor-hono`    | Web adapter on Hono                                                        |
+| `vendor/fastify/`  | `@chojs/vendor-fastify` | Web adapter on Fastify (Node.js only)                                      |
+| `vendor/kafka/`    | `@chojs/vendor-kafka`   | Message adapter on Apache Kafka (Node.js; tested on Deno and Bun)          |
+| `vendor/nats/`     | `@chojs/vendor-nats`    | Message adapter on NATS, with replies                                      |
+| `extras/`          |                         | Modules built on the graph of an application ([rules](./extras/README.md)) |
+| `extras/openapi/`  | `@chojs/openapi`        | The OpenAPI document of a web application, and its page                    |
+| `extras/asyncapi/` | `@chojs/asyncapi`       | The AsyncAPI document of a message application, and its page               |
+| `extras/dev/`      | `@chojs/dev`            | Development tools: the endpoints of an application, and its graph          |
+| `extras/prompt/`   | `@chojs/prompt`         | Questions in a terminal                                                    |
+| `cli/`             | `@chojs/cli`            | `cho`, the command-line tool of the framework                              |
+| `examples/`        |                         | Runnable examples                                                          |
+| `tools/`           |                         | What the tests need outside a test runner ([README](./tools/README.md))    |
 
 Every package has a `specs.md`. It is the specification of the package, and the
 place to look for how something is meant to behave. The three packages of
@@ -116,7 +117,7 @@ section 7.
 Run these before you open a pull request. The CI runs the same ones.
 
 ```sh
-deno fmt                    # format
+deno fmt                    # format (the CI runs deno fmt --check)
 deno lint                   # lint
 deno check .                # type-check
 deno task test              # tests on Deno
@@ -239,7 +240,9 @@ A web adapter connects `@chojs/web` to an HTTP library. It lives in
   returns a module.
 - Add the package to the `workspace` of the root `deno.json`, to
   `release-please-config.json` and to `.release-please-manifest.json`, and list
-  it in the root `README.md` and in `web/README.md`.
+  it in the root `README.md` and in `web/README.md`. Give each of its entry
+  points a path in `tsconfig.json`: Node.js and Bun find the package there
+  (`tsconfig_test.ts` fails otherwise).
 
 A broker adapter does the same for `@chojs/message`: it implements `Linker` from
 `@chojs/message/linker`, and decides what its broker does with a message that
@@ -280,7 +283,7 @@ not follow the convention is left out of the release.
 
 - The scope is the package: `core`, `command`, `web`, `message`, `cli`,
   `vendor-cho`, `vendor-hono`, `vendor-fastify`, `vendor-kafka`, `vendor-nats`,
-  `openapi`, `dev` or `prompt`.
+  `openapi`, `asyncapi`, `dev` or `prompt`.
 - A breaking change has a `!` after the type or the scope, and is released as a
   major version.
 
@@ -298,7 +301,8 @@ the `version` of a `deno.json` or a `CHANGELOG.md` by hand.
 
 1. Every push to `main` updates a release pull request, with the next version
    and the changelog of each package that changed.
-2. Merging that pull request tags a GitHub release for each package, and
-   publishes it to [JSR](https://jsr.io/@chojs).
+2. Merging that pull request tags a GitHub release for each package, runs the
+   CI, and publishes the packages to [JSR](https://jsr.io/@chojs) when it
+   passes.
 3. The command-line tool is also sent to npm, where it waits: a maintainer
    approves it there, and only then it is public (`cli/specs.md`, section 10.2).

@@ -1,6 +1,9 @@
 # Checks every pull request, and main, on the four runtimes CHO supports.
 # The jobs run on Linux; `os` runs what depends on the system on macOS and on
 # Windows.
+#
+# The release calls this workflow before it publishes (release.yml): what is
+# added here is checked there too.
 name: CI
 
 on:
@@ -8,6 +11,7 @@ on:
   push:
     branches:
       - main
+  workflow_call:
 
 permissions:
   contents: read
@@ -27,6 +31,7 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno install
+      - run: deno fmt --check
       - run: deno check .
       - run: deno lint
       - run: tools/brokers.sh start nats
