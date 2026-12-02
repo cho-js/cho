@@ -341,12 +341,12 @@ describe("close", () => {
     assert.deepEqual(log.slice(-2), ["linker stopped", "Db disposed"]);
   });
 
-  it("does not stop a linker that was not started", async () => {
+  it("stops a linker that was not started: its sender may be connected", async () => {
     const log: string[] = [];
     const linker = new FakeLinker();
     const app = await ChoMessage.create(orders_app(log).App, { linker });
     await app.close();
-    assert.deepEqual(linker.log, []);
+    assert.deepEqual(linker.log, ["stop"]);
     assert.ok(log.includes("Db disposed"));
   });
 
@@ -459,7 +459,8 @@ describe("close", () => {
       code: "CHO_MESSAGE_CLOSED",
       message: "The application is closed",
     });
-    assert.deepEqual(linker.log, []);
+    // never started; stopped by the close
+    assert.deepEqual(linker.log, ["stop"]);
   });
 
   it("disposes the instances even when the linker cannot stop", async () => {

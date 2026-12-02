@@ -48,6 +48,7 @@ import {
   IMPORTS,
   INJECTABLE,
   type InjectableRecord,
+  MADE_FROM,
   MIDDLEWARES,
   MODULE,
   type ModuleRecord,
@@ -155,6 +156,11 @@ export type ModuleMetadata =
     providers: readonly (InjectableMetadata | ProviderMetadata)[];
     /** The declared controllers, normalized, in `controllers` order. */
     controllers: readonly ControllerMetadata[];
+    /**
+     * The modules a module made by `configure` was made from. In its scope,
+     * each of them is the module itself.
+     */
+    madeFrom: readonly Ctr[];
   };
 
 /** The normalized metadata of an application, from its root module. */
@@ -392,6 +398,7 @@ function module_metadata(
       provider_metadata(overrides.replace(p))
     ),
     controllers: record[CONTROLLERS].map(controller_metadata),
+    madeFrom: record[MADE_FROM] ?? [],
     provider: provider({
       provide: mdl,
       deps: record[DEPENDENCIES],

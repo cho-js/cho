@@ -135,6 +135,11 @@ the messages of a socket.
 | `deprecated`    | `true` when the handler, its controller or its feature is deprecated                          |
 | `security`      | `security` of the nearest `@Doc`: the handler, then the controller, then the feature          |
 
+- **One path item for a path.** OpenAPI takes `/users/{id}` and
+  `/users/{userId}` for one path, and forbids both in a document. Handlers whose
+  paths differ by the names of their parameters only (`@Get(":id")` and
+  `@Delete(":userId")`) are under the path of the first one, and their path
+  parameters have its names.
 - **A handler with no tag** has the name of its controller, without a
   `Controller` suffix: `UsersController` gives `Users`.
 - **Two operations with one `operationId`** throw: OpenAPI requires them to be

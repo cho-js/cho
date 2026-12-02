@@ -509,6 +509,33 @@ async function write_response(
  */
 const ANSWERED = new WeakSet<Duplex>();
 
+/** The requests of the connections that are open: see {@link hold}. */
+const IN_FLIGHT = new Set<Request>();
+
+/**
+ * Keep a request until its connection closes.
+ *
+ * The signal of a `Request` of Node.js follows the one it was made with
+ * through a weak reference. A handler that listens to `req.signal` and
+ * returns a stream keeps nothing of the request: it would be collected with
+ * its listeners, and the client that goes away would be told to nobody.
+ *
+ * @param request The request.
+ * @param connection What closes when the client has gone, or was answered.
+ */
+function hold(
+  request: Request,
+  connection: {
+    readonly destroyed: boolean;
+    once(event: "close", listener: () => void): unknown;
+  },
+): void {
+  if (!connection.destroyed) {
+    IN_FLIGHT.add(request);
+    connection.once("close", () => IN_FLIGHT.delete(request));
+  }
+}
+
 /**
  * The body of a request, read from its connection: the bytes that came with
  * the headers, then the ones of the connection, to the length the request
@@ -615,10 +642,9 @@ async function answer_plain(
       init.duplex = "half";
     }
   }
-  await write_response(
-    socket,
-    await app.handler(new Request(url, init)),
-  );
+  const request = new Request(url, init);
+  hold(request, socket);
+  await write_response(socket, await app.handler(request));
 }
 
 /**
@@ -1029,9 +1055,13 @@ export async function serve_on(
   if (signal?.aborted) {
     await server.close();
   } else {
-    signal?.addEventListener("abort", () => void server.close(), {
-      once: true,
-    });
+    // Nobody awaits this close: one that fails is logged, not left as an
+    // unhandled rejection. `server.close()` gives the same failure to who asks.
+    const close_on_abort = () =>
+      void server.close().catch((error) =>
+        console.error("serve(): the server did not close:", error)
+      );
+    signal?.addEventListener("abort", close_on_abort, { once: true });
   }
   return server;
 }
@@ -1261,6 +1291,7 @@ export async function serve_node(
         }
         : {}),
     } as RequestInit);
+    hold(request, outgoing);
     // `pipeline` handles a full buffer, and ends or destroys both streams.
     await send_response(
       await handler(request),

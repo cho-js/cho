@@ -168,6 +168,15 @@ found (raw mode off), and the cursor is shown: on an answer, on a cancel, and
 when `validate` throws. The input is paused, so a process that has nothing else
 to do ends.
 
+**A signal that ends the process** (`SIGTERM`, `SIGHUP`, or a `SIGINT` that is
+sent to it) puts the terminal back first: raw mode off, the cursor shown. The
+question takes nothing from the signal. When the application does not listen to
+it, it is sent again and ends the process, as it would have. When the
+application listens to it, what happens next is its own decision.
+
+**An input that cannot be read key by key** (raw mode fails) rejects the
+question with the error of the system, and nothing stays on the input.
+
 **Keys that were typed ahead.** A terminal gives the keys of one read together:
 a paste of two answers, or a fast typist, sends the answer of the next question
 with the key that ends this one. The keys that come after the key that ended a

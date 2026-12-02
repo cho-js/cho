@@ -58,6 +58,8 @@ describe("Value", () => {
     assert.equal(await Value("id")(ctx), 7);
     assert.equal(await Value("name")(ctx), null);
     assert.equal(await Value("missing")(ctx), undefined);
+    // what an object inherits is not a property of the value
+    assert.equal(await Value("constructor")(ctx), undefined);
   });
 
   it("gives undefined for a property of a value that is not an object", async () => {

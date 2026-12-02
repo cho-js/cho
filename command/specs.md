@@ -204,6 +204,13 @@ copy(ctx: ChoCommandContext) {
   by a word that is not a flag, it takes it as its value (`--out dir` gives
   `out: "dir"`), and a value that looks like a number becomes one (`--mode=644`
   gives `644`). Declare the flag (section 3.3) to decide instead.
+- **A negative number is not a flag**: `add -5 3` has the positionals `-5` and
+  `3`, and `--offset -5` gives `offset` the value `-5`. A flag named by a digit
+  is one when it is declared (`boolean: ["1"]` for `-1`).
+- **An empty word is a value**: `--mode ""` gives `mode: ""` for a flag that
+  takes a value.
+- **A boolean flag reads `=false` in both forms**: `--force=false` and
+  `-f=false` are `false`.
 
 ### 3.2 Reserved flags: `--help` and `--version`
 
@@ -264,13 +271,14 @@ and the rest is parsed with the application's options and the command's flags.
 | `--force copy a`   | `copy` | `force: true`: a command's flag can come before it     |
 | `--config ls copy` | `copy` | `config: "ls"`, once the application declares `config` |
 | `copy -- ls`       | `copy` | `_: ["ls"]`                                            |
+| `-- copy a`        | none   | `_: ["copy", "a"]`: a word after `--` is no command    |
 
 Only a word after a flag the **application** declares as `string` or `collect`
 is known to be a value before the command is found; the value of any other flag
 that happens to be an action name is taken as the command.
 
-When no word names an action, the route is the first positional: it is reported
-as an unknown action (section 4.2), or there is none.
+When no word names an action, the route is the first positional before `--`: it
+is reported as an unknown action (section 4.2), or there is none.
 
 ## 4. Running the application
 
@@ -456,7 +464,9 @@ while it ran the command (section 7).
 - If the handler fails (it throws, or the class cannot be created), `run()`
   prints the original error and resolves to `2`.
 - Without a handler at any level, `run()` prints `Error: <message>` to stderr
-  and resolves to `1`.
+  and resolves to `1`. An error that has a `cause` is followed by a line
+  `Caused by: <message>` for each cause, five at most: it is where an instance
+  that could not be created says why (`Failed to create X in module M`).
 
 ```ts
 const app = ChoCommand.create(App, {
@@ -504,7 +514,8 @@ section 4.4 either way.
 the flags the command declares (section 3.3), then the two reserved flags. A
 declared flag is shown with its other names, how it is written (`<value>` for a
 `string`, `<value>...` for a `collect`, `--[no-]name` for a `negatable`), its
-`describe` text and its default:
+`describe` text and its default. A flag that `negatable` alone declares is
+listed too, with no value:
 
 ```
 Options:
@@ -709,4 +720,6 @@ given to the error handler as it is. The vendored parser
   against section 7 and against the tests.
 - **Parsing.** `parseArgs` is a vendored copy of `@std/cli/parse-args`
   (`command/lib/parse-args.ts`), so the package has no dependency besides
-  `@chojs/core`.
+  `@chojs/core`. It is changed in three places, listed at the top of the file:
+  an empty word as a value, `-f=false` of a boolean flag, and negative numbers.
+  `command/lib/parse-args_test.ts` holds them, and what the package relies on.

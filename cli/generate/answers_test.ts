@@ -301,6 +301,11 @@ describe("application_of", () => {
           "The workspace has no project named web. Its projects: api, tool, " +
             "shared",
     );
+    // a name every object has is not a project
+    assert.throws(
+      () => application_of(config, "constructor"),
+      (error) => isChoError(error, "CHO_CLI_UNKNOWN_PROJECT"),
+    );
   });
 });
 

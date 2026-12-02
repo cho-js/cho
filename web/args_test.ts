@@ -146,6 +146,10 @@ describe("Body", () => {
     assert.deepEqual(await Body("nested")(post(body)), { a: 1 });
     assert.equal(await Body("none")(post(body)), null);
     assert.equal(await Body("missing")(post(body)), undefined);
+    // what an object inherits is not a property of the body
+    assert.equal(await Body("constructor")(post(body)), undefined);
+    assert.equal(await Body("toString")(post("[1,2]")), undefined);
+    assert.equal(await Body("length")(post("[1,2]")), 2);
     // the body is not an object
     assert.equal(await Body("name")(post('"text"')), undefined);
     assert.equal(await Body("name")(post("null")), undefined);
@@ -207,6 +211,9 @@ describe("Form", () => {
     assert.equal(await Form("user")(ctx), "ada");
     assert.equal(await Form("tag")(ctx), "a");
     assert.equal(await Form("missing")(ctx), undefined);
+    // what an object inherits is not a field of the form
+    assert.equal(await Form("constructor")(ctx), undefined);
+    assert.equal(await Form("__proto__")(ctx), undefined);
   });
 
   it("carries its source", () => {

@@ -83,7 +83,10 @@ export function pick_project(
     );
   }
 
-  const project = config.projects[picked];
+  // Its own names only: every object has a `constructor`.
+  const project = Object.hasOwn(config.projects, picked)
+    ? config.projects[picked]
+    : undefined;
   if (project === undefined) {
     throw cli_error(
       "CHO_CLI_UNKNOWN_PROJECT",

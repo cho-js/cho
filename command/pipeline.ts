@@ -53,11 +53,24 @@ export function exit_code(value: unknown, fallback: number): number {
   return is_exit_code(value) ? Math.min(value, MAX_EXIT_CODE) : fallback;
 }
 
-/** Print an error the way an unhandled error is reported. */
+/** How many causes of an error are printed: a chain can be a loop. */
+const CAUSES_MAX = 5;
+
+/**
+ * Print an error the way an unhandled error is reported: its message, then
+ * the message of each of its causes. The cause is what says why an instance
+ * could not be created (`Failed to create X in module M`).
+ */
 function print_error(error: unknown): void {
-  console.error(
-    `Error: ${error instanceof Error ? error.message : String(error)}`,
-  );
+  const text = (value: unknown) =>
+    value instanceof Error ? value.message : String(value);
+  const lines = [`Error: ${text(error)}`];
+  let cause = error instanceof Error ? error.cause : undefined;
+  for (let i = 0; cause !== undefined && i < CAUSES_MAX; i++) {
+    lines.push(`  Caused by: ${text(cause)}`);
+    cause = cause instanceof Error ? cause.cause : undefined;
+  }
+  console.error(lines.join("\n"));
 }
 
 /** A middleware or an error handler, with the module whose scope creates it. */

@@ -115,6 +115,11 @@ describe("pick_project", () => {
           "tool, shared",
       },
     );
+    // a name every object has is not a project
+    assert.equal(
+      mistake_of(() => pick_project(config, "constructor", "", "deno"))?.code,
+      "CHO_CLI_UNKNOWN_PROJECT",
+    );
   });
 
   it("refuses a library, and gives the command of its tests: CHO_CLI_NOT_AN_APPLICATION", () => {

@@ -545,6 +545,45 @@ describe("serve", () => {
     await server.close();
   });
 
+  it("logs a close that fails when the signal closes the server", {
+    skip: engine() !== "deno" &&
+      "the server of the runtime is replaced on Deno",
+  }, async () => {
+    type Native = { addr: unknown; shutdown(): Promise<void> };
+    const deno = (globalThis as unknown as {
+      Deno: { serve(...args: unknown[]): Native };
+    }).Deno;
+    const real = deno.serve;
+    deno.serve = (...args) => {
+      const native = real(...args);
+      return {
+        addr: native.addr,
+        async shutdown() {
+          await native.shutdown();
+          throw new Error("no shutdown");
+        },
+      };
+    };
+    try {
+      const stop = new AbortController();
+      const { output } = await capture(async () => {
+        const server = await serve(() => new Response(""), {
+          port: 0,
+          hostname: "127.0.0.1",
+          signal: stop.signal,
+        });
+        stop.abort();
+        // the same close, for who asks: it fails here too
+        await assert.rejects(server.close(), /no shutdown/);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+      assert.equal(output.error[0], "serve(): the server did not close:");
+      assert.match(String(output.error[1]), /no shutdown/);
+    } finally {
+      deno.serve = real;
+    }
+  });
+
   it("rejects on a runtime it has no server for", async () => {
     await assert.rejects(serve_on("workerd", () => new Response("")), {
       code: "CHO_WEB_NO_SERVER",

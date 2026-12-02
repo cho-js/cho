@@ -490,7 +490,9 @@ export function Body(first?: unknown, second?: unknown): ChoWebArg<unknown> {
       if (key === undefined) {
         return body;
       }
-      return body !== null && typeof body === "object"
+      // Its own keys only: `constructor` is not a key of a body.
+      return body !== null && typeof body === "object" &&
+          Object.hasOwn(body, key)
         ? (body as Record<string, unknown>)[key]
         : undefined;
     },
@@ -561,7 +563,10 @@ export function Form(first?: unknown, second?: unknown): ChoWebArg<unknown> {
     "form",
     async (ctx, key) => {
       const form = await body_form(ctx);
-      return key === undefined ? form : form[key];
+      if (key === undefined) {
+        return form;
+      }
+      return Object.hasOwn(form, key) ? form[key] : undefined;
     },
     first,
     second,

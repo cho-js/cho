@@ -125,7 +125,9 @@ the others when the application is created.
 - a segment that starts with `:` is a **parameter**, `:name` (letters, digits
   and `_`), and matches one segment. It is the only pattern: there are no
   wildcards (`*` is rejected) and no optional or regular-expression segments, so
-  a route means the same on every adapter.
+  a route means the same on every adapter;
+- a parameter name is there once in the full path: `:id` on the controller and
+  `:id` on the handler is an error, as `ctx.params` has one value for a name.
 
 Two handlers with the same HTTP method and the same full path are an error.
 Parameter names do not count: `users/:id` and `users/:name` are the same path.
@@ -244,7 +246,9 @@ validator is the last argument.
   that is not in the path is a mistake in the wiring: `ChoWeb.create` rejects
   it, so the value is always a string.
 - **`Body("name")`** is `undefined` when the body has no such property, or is
-  not an object.
+  not an object. A property is one the body has itself, and a field of
+  `Form("name")` is one the form has: `Body("constructor")` is `undefined` for a
+  body without that key.
 
 **The body.** `Body` and `Form` read the body of the request, so the handler has
 nothing to await:
@@ -261,6 +265,9 @@ nothing to await:
   handler that declares one must not read `ctx.req` itself.
 - A body that cannot be parsed (invalid JSON) fails the request (section 3.2
   says how it is answered).
+- **The body is read whole, whatever its size.** Nothing here sets a limit: use
+  `bodyLimit` of `@chojs/vendor-cho` on the routes that take a body, or the
+  limit of the proxy in front of the application.
 
 **Your own arguments.** An argument is also any function `(ctx) => value`, which
 can be `async`: it is what the five functions return. It is the way to declare
@@ -829,7 +836,7 @@ its own run before it, and it has `@Args`, `validate()` and `@Catch`.
 | `ctx`                   | the `ChoWebContext` of the request that was upgraded           |
 | `open`                  | whether the socket is open: `false` once either side closed it |
 | `send(data)`            | sends a message, converted as a returned value is              |
-| `close(code?, reason?)` | closes the socket: `1000` and no reason by default             |
+| `close(code?, reason?)` | closes the socket: `1000` and no reason by default (see below) |
 | `native`                | the socket of the runtime (section 6)                          |
 
 - **The data of a connection is the context of its request.** A controller is
@@ -840,6 +847,9 @@ its own run before it, and it has `@Args`, `validate()` and `@Catch`.
 - **It is one object for a connection**, for its whole life: keep it in a `Set`
   to send to the sockets of a room.
 - `send` and `close` do nothing on a socket that is not open.
+- **A reason is cut to 123 bytes of UTF-8**, at a character: it is what a close
+  frame holds. The client and `@WsClose` get the reason that was sent, with the
+  code, on every runtime.
 - `data` is a string for a text message and a `Uint8Array` for a binary one, on
   every runtime.
 
@@ -1247,13 +1257,13 @@ It takes the application, or a `fetch`-style handler alone, such as
 `app.handler`: `serve(app.handler)`. With a handler alone the server upgrades no
 connection to a WebSocket.
 
-| Option         | Default               | Use                                                                |
-| -------------- | --------------------- | ------------------------------------------------------------------ |
-| `port`         | `3000`                | the port; `0` picks a free one                                     |
-| `hostname`     | the runtime's default | the host name or address to listen on                              |
-| `signal`       | none                  | an `AbortSignal` that closes the server                            |
-| `closeTimeout` | none                  | how long closing waits for the requests in flight, in milliseconds |
-| `maxPayload`   | 1 MiB                 | the bytes a message of a WebSocket can hold                        |
+| Option         | Default               | Use                                                                   |
+| -------------- | --------------------- | --------------------------------------------------------------------- |
+| `port`         | `3000`                | the port; `0` picks a free one                                        |
+| `hostname`     | the runtime's default | the host name or address to listen on                                 |
+| `signal`       | none                  | an `AbortSignal` that closes the server; a close that fails is logged |
+| `closeTimeout` | none                  | how long closing waits for the requests in flight, in milliseconds    |
+| `maxPayload`   | 1 MiB                 | the bytes a message of a WebSocket can hold                           |
 
 **The URL of a request on Node.js.** The bridge makes the URL of the `Request`
 of the `Host` header and the path of the request. A `Host` header that is not a
@@ -1345,7 +1355,11 @@ differs by runtime, so it is not in the handler of the route:
   Node.js on another runtime.
 - On Node.js the body of the request is the stream of the connection, the body
   of the response is streamed, `req.signal` is aborted when the client goes
-  away, and a handler that rejects is logged and answered with `500`.
+  away, and a handler that rejects is logged and answered with `500`. The server
+  keeps the request until its connection closes: a handler that listens to
+  `req.signal` and returns a stream is told, also when it kept nothing of the
+  request itself (Node.js would otherwise collect the request, and its listeners
+  with it).
 - `close()` stops accepting requests and waits for the ones in flight. A request
   that never ends, such as an open stream of server-sent events (section 3.4),
   would hold it for ever: with `closeTimeout`, the connections of the requests
@@ -1672,6 +1686,8 @@ meets it. An `HttpError` (section 5.1) is not a `ChoError`, and has no code.
 | The same controller declared by two modules                         | `CHO_WEB_DUPLICATE_ROUTE`        | the message above, followed by `Its controller is declared in more than one module: declare it in one.`                                                                                                         |
 | A wildcard in a route                                               | `CHO_WEB_INVALID_ROUTE`          | `Invalid route "<route>" of <where>: "<segment>" has a "*": wildcards are not part of the route syntax`                                                                                                         |
 | A malformed parameter (`:`, `:1id`, `:a:b`)                         | `CHO_WEB_INVALID_ROUTE`          | `Invalid route "<route>" of <where>: "<segment>" is not a valid parameter: write ":name", with letters, digits and "_"`                                                                                         |
+| A parameter name twice in one route                                 | `CHO_WEB_INVALID_ROUTE`          | `Invalid route "<route>" of <where>: the parameter ":<name>" is there twice`                                                                                                                                    |
+| A parameter name at two levels of a route                           | `CHO_WEB_INVALID_ROUTE`          | `Invalid route "<path>" of <Class>.<method>: the parameter ":<name>" is there twice, at two levels of the route. Give one of them another name`                                                                 |
 | `Param("x")` names no parameter of the path                         | `CHO_WEB_UNKNOWN_PARAM`          | `@Args() of <Controller.method>: Param("x") is not a parameter of the route "<path>"`                                                                                                                           |
 | A controller with two methods for one of the four socket decorators | `CHO_WEB_INVALID_SOCKET`         | `Controller <Name> has two @WsMessage() methods, <a> and <b>: a controller has one socket, and one method for each of its events. Put the second socket in a controller of its own`                             |
 | Event methods in a controller with no `@Ws` method                  | `CHO_WEB_INVALID_SOCKET`         | `Controller <Name> has @WsOpen(), @WsMessage() and no @Ws() method: the events of a socket need the method that upgrades the request`                                                                           |

@@ -306,6 +306,27 @@ describe("Schemas.of, a schema for a document", () => {
     );
     assert.deepEqual(schema, { $ref: "https://example.com/user.json" });
   });
+
+  it("reads a reference with a % that encodes nothing as it is written", () => {
+    const all = schemas();
+    const schema = all.of(
+      json_schema_validator({
+        type: "object",
+        properties: {
+          discount: { $ref: "#/$defs/100%" },
+          other: { $ref: "#/$defs/%zz" },
+        },
+        $defs: { "100%": { type: "number" } },
+      }),
+      "input",
+      "x",
+    );
+    assert.deepEqual(schema?.properties, {
+      discount: { $ref: "#/components/schemas/100_" },
+      other: { $ref: "#/$defs/%zz" },
+    });
+    assert.deepEqual(all.components, { "100_": { type: "number" } });
+  });
 });
 
 describe("Schemas.resolve", () => {

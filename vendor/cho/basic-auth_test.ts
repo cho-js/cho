@@ -79,6 +79,44 @@ describe("basicAuth", () => {
     assert.deepEqual(seen, [["ada", "open", "/admin"], ["ada", "closed", "/"]]);
   });
 
+  it("refuses an empty username, and an empty password", () => {
+    for (
+      const options of [
+        { username: "", password: "" },
+        { username: "ada", password: "" },
+        { username: "", password: "open" },
+      ]
+    ) {
+      assert.throws(() => basicAuth(options), {
+        code: "CHO_VENDOR_INVALID_OPTION",
+        message: "basicAuth(): the username and the password must not be empty",
+      });
+    }
+  });
+
+  it("writes a realm as a quoted string, and refuses one a header cannot hold", async () => {
+    const middleware = basicAuth({
+      realm: 'C:\\admin "area"\\',
+      username: "ada",
+      password: "open",
+    });
+    assert.equal(
+      (await run(middleware)).response.headers.get("www-authenticate"),
+      'Basic realm="C:\\\\admin \\"area\\"\\\\", charset="UTF-8"',
+    );
+    for (const realm of ["Admin\r\nSet-Cookie: a=b", "Admin\n", "ניהול", 7]) {
+      assert.throws(
+        () => basicAuth(loose({ realm, username: "ada", password: "open" })),
+        {
+          code: "CHO_VENDOR_INVALID_OPTION",
+          message:
+            "basicAuth(): realm must be text a header can hold: no line break, and no character above U+00FF",
+        },
+        String(realm),
+      );
+    }
+  });
+
   it("needs a user or a verify function", () => {
     for (
       const options of [{}, { username: "ada" }, { password: "x" }, undefined]

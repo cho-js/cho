@@ -465,7 +465,8 @@ with no terminal is an error.
 - **A name that is taken is refused.** A project of that name in `cho.json` is
   `CHO_CLI_PROJECT_EXISTS`, and a folder that exists is `CHO_CLI_TARGET_EXISTS`.
   In the question, each is a mistake shown under it, and another name can be
-  typed.
+  typed. A name given on the command line that a project has is refused before
+  any question is asked, so it is what is said where there is no terminal too.
 - **The runtime is not asked**: it is the one of `cho.json`.
 - **`--dry-run`**: the questions are asked, what would be written and run is
   printed, and nothing is done.
@@ -697,7 +698,8 @@ checked, and it is served.
   `cho`: a tool that asks a question asks it in the terminal.
 - **Ctrl+C** reaches the project and `cho` alike. `cho` ignores it while the
   project runs, and ends after it: a server closes as it chooses. A request to
-  end `cho` alone (`SIGTERM`) is passed to the project.
+  end `cho` alone (`SIGTERM`, or `SIGHUP` when its terminal closed) is passed to
+  the project, and `cho` ends after it.
 - **The exit code is the one of the project.** For a project that a signal
   ended, it is 128 and the number of the signal.
 - **No shell reads the command.** The runtime is started with its arguments as
@@ -781,7 +783,12 @@ a question with no terminal is an error.
   give `--project`.
 - **The folder is from the root of the workspace**, with `/`. The one of the
   project is proposed, and another one can be typed, whole: `apps/api/users`.
-  Folders that do not exist are created.
+  Folders that do not exist are created. A `/` at the end of `--path`, as a
+  shell completes a folder, is the same folder.
+- **Nothing is written outside the workspace.** The folder is checked as text
+  (no `..`), and a folder of the path that is a link to somewhere outside the
+  workspace is refused when the files are written: `CHO_CLI_WRITE_FAILED`. This
+  holds for every command that writes.
 - **The folder is in the project**: its folder, or one under it. The file
   imports the package of CHO of the project, which another project may not have.
   Another folder: `CHO_CLI_INVALID_OPTION`.

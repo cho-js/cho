@@ -45,6 +45,23 @@ describe("timeout", () => {
     await wait(60); // the late failure must not surface
   });
 
+  it("cancels the body of a response that comes after the limit", async () => {
+    const cancelled = Promise.withResolvers<unknown>();
+    const { response } = await run(timeout({ ms: 10 }), {}, async () => {
+      await wait(40);
+      return new Response(
+        new ReadableStream({
+          cancel: (reason) => cancelled.resolve(reason ?? "cancelled"),
+        }),
+      );
+    });
+    assert.equal(response.status, 504);
+    assert.equal(
+      await Promise.race([cancelled.promise, wait(500).then(() => "open")]),
+      "cancelled",
+    );
+  });
+
   it("passes on an error that comes before the limit", async () => {
     await assert.rejects(
       run(timeout({ ms: 200 }), {}, () => {

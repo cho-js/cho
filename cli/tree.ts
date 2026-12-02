@@ -29,8 +29,15 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { lstat, mkdir, rmdir, unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import {
+  lstat,
+  mkdir,
+  realpath,
+  rmdir,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
+import { dirname, join, sep } from "node:path";
 import { cli_error } from "./errors.ts";
 
 /**
@@ -75,9 +82,32 @@ export function system_code(error: unknown): string | undefined {
 const NO_FILE = ["ENOENT", "EISDIR", "ENOTDIR"];
 
 /**
+ * The real path of the folder a path is written in: of the nearest one that
+ * exists, with every link followed.
+ */
+async function real_folder(target: string): Promise<string> {
+  let folder = dirname(target);
+  while (true) {
+    try {
+      return await realpath(folder);
+    } catch (error) {
+      const parent = dirname(folder);
+      if (system_code(error) !== "ENOENT" || parent === folder) {
+        throw error;
+      }
+      folder = parent;
+    }
+  }
+}
+
+/**
  * A folder of the disk, as the host of a tree.
  *
  * `node:fs` does the work: the three runtimes have it.
+ *
+ * Nothing is written outside the folder. A path is checked as text before it
+ * gets here, and a folder of the path can still be a link to somewhere else:
+ * such a write is refused.
  *
  * @param root The folder. It does not have to exist: a tree can create it,
  *   when its parent is the root (`cho new`).
@@ -85,6 +115,22 @@ const NO_FILE = ["ENOENT", "EISDIR", "ENOTDIR"];
  */
 export function disk_host(root: string): Host {
   const at = (path: string) => join(root, ...path.split("/"));
+  /** The place of a path that is written, once it is known to stay inside. */
+  const inside = async (path: string) => {
+    const target = at(path);
+    let base: string;
+    try {
+      base = await realpath(root);
+    } catch {
+      // No root: the write fails by itself, with the error of the system.
+      return target;
+    }
+    const folder = await real_folder(target);
+    if (folder !== base && !folder.startsWith(base + sep)) {
+      throw new Error("a link takes this path out of the folder");
+    }
+    return target;
+  };
   return {
     read(path) {
       try {
@@ -98,10 +144,11 @@ export function disk_host(root: string): Host {
     },
     exists: (path) => existsSync(at(path)),
     // Not recursive: it fails when the folder exists.
-    mkdir: async (path) => void await mkdir(at(path)),
+    mkdir: async (path) => void await mkdir(await inside(path)),
     // `wx`: a file is written once, and never over another.
-    create: (path, text) => writeFile(at(path), text, { flag: "wx" }),
-    write: (path, text) => writeFile(at(path), text),
+    create: async (path, text) =>
+      await writeFile(await inside(path), text, { flag: "wx" }),
+    write: async (path, text) => await writeFile(await inside(path), text),
     async remove(path) {
       const target = at(path);
       // `rmdir` removes an empty folder only: nothing in it is lost.

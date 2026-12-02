@@ -161,6 +161,11 @@ describe("ask_answers", () => {
       await code_of(() => ask({ name: "api", type: "library" }, [])),
       "CHO_CLI_PROJECT_EXISTS",
     );
+    // before any question: it is the mistake where nobody can answer one
+    assert.equal(
+      await code_of(() => ask({ name: "api" }, [])),
+      "CHO_CLI_PROJECT_EXISTS",
+    );
   });
 
   it("refuses a name whose folder exists: CHO_CLI_TARGET_EXISTS", async () => {
@@ -194,6 +199,14 @@ describe("name_problem", () => {
     });
     assert.equal(
       name_problem("shared", read, tree, { type: "library" }),
+      undefined,
+    );
+  });
+
+  it("takes a name every object has for a free one", () => {
+    const { tree, workspace: read } = workspace();
+    assert.equal(
+      name_problem("constructor", read, tree, { type: "library" }),
       undefined,
     );
   });

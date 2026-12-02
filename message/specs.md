@@ -362,9 +362,11 @@ validator (section 3.5); anything else throws when the function is called. A
 validator is the last argument.
 
 - **`Value()`** is `undefined` for a message with no value, and `Value("name")`
-  is `undefined` when the value has no such property, or is not an object. The
-  value is parsed once for a message, whatever the number of `Value` arguments.
-  A value that is not JSON fails the message (section 3.5 says how).
+  is `undefined` when the value has no such property, or is not an object. A
+  property is one the value has itself: `Value("constructor")` is `undefined`
+  for a value without that key. The value is parsed once for a message, whatever
+  the number of `Value` arguments. A value that is not JSON fails the message
+  (section 3.5 says how).
 - **There is no argument for the text or the bytes** of the value: `ctx.text()`
   and `ctx.value` give them.
 - **`Header("name")`** looks the name up as the broker gave it, in the same
@@ -955,7 +957,8 @@ starts and stops.
 - **`close()`** stops receiving messages, waits for the ones that are being
   handled, disconnects, and then disposes the instances of the application, in
   reverse creation order. Calling it again returns the same close. It can be
-  called without `start()`. `await using` works too.
+  called without `start()`: the linker is stopped then too, so a connection its
+  sender made to publish is closed. `await using` works too.
 - Once `close()` is called, `start()` and `handle()` reject. What the linker
   still delivers is handled until the linker has stopped, and refused after
   that: a message is never handled on instances that are being disposed.
@@ -1259,6 +1262,9 @@ interface Linked<T> {
   stop(): Promise<void>; //    stop receiving, wait for what is handled, disconnect
 }
 ```
+
+`stop()` is also called when `start()` was not called, or failed: it releases
+what the linker opened by then, and does nothing when that is nothing.
 
 `link()` does no I/O: it is called by `create`, which must not need a broker.
 

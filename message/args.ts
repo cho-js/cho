@@ -300,7 +300,9 @@ export function Value(
       if (key === undefined) {
         return value;
       }
-      return value !== null && typeof value === "object"
+      // Its own keys only: `constructor` is not a key of a message.
+      return value !== null && typeof value === "object" &&
+          Object.hasOwn(value, key)
         ? (value as Record<string, unknown>)[key]
         : undefined;
     },

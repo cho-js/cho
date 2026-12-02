@@ -17,6 +17,28 @@ const ROUTE_PARAMETER = /^:[A-Za-z_][A-Za-z0-9_]*$/;
 const ROUTE_SEGMENT = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})+$/;
 
 /**
+ * The name two parameters of a path share, if any. A path has each parameter
+ * once: `ctx.params` holds one value for a name, and `URLPattern` refuses a
+ * name it has twice.
+ *
+ * @param path A route, or a full path.
+ * @returns The first name that is there twice, or `undefined`.
+ */
+export function repeated_parameter(path: string): string | undefined {
+  const names = new Set<string>();
+  for (const segment of path.split("/")) {
+    if (!segment.startsWith(":")) {
+      continue;
+    }
+    if (names.has(segment)) {
+      return segment.slice(1);
+    }
+    names.add(segment);
+  }
+  return undefined;
+}
+
+/**
  * Assert that a route is valid. The empty string is valid: there is no route
  * at that level. Otherwise the route is one or more path segments separated by
  * `/`, where:
@@ -27,7 +49,8 @@ const ROUTE_SEGMENT = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})+$/;
  *   percent-encoded bytes (no spaces, `?` or `#`);
  * - a segment that starts with `:` is a parameter, `:name`, and matches one
  *   segment. It is the only pattern: there are no wildcards (`*`), so a route
- *   means the same on every adapter.
+ *   means the same on every adapter;
+ * - a parameter name is there once.
  *
  * @param route The route to check.
  * @param where Where the route is declared, for the error message.
@@ -81,6 +104,10 @@ export function assert_route(
         } is not a valid parameter: write ":name", with letters, digits and "_"`,
       );
     }
+  }
+  const twice = repeated_parameter(route);
+  if (twice !== undefined) {
+    throw invalid(`the parameter ":${twice}" is there twice`);
   }
 }
 

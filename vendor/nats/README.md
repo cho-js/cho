@@ -352,6 +352,10 @@ Things to know:
   consumer, named after the queue group and the topic
   (`shop_shop_orders_created`), which every instance of the application shares.
   It is made, or changed to what the options say, on each start.
+- **A consumer that is new reads its stream from the start**: every message the
+  stream holds, also the ones that were published before the route existed. It
+  is the default of JetStream. A route that is added to a stream with a history,
+  or an application that changes its `queue`, handles that history first.
 - **Delivery is at least once.** A message can be handled twice: after a crash,
   or when its handler is slower than `ackWait`. A handler should be safe to run
   twice for the same message.
@@ -426,6 +430,9 @@ const { price } = await client.request(GetPrice, { id: 7 });
   `CHO_MESSAGE_NO_RESPONDERS`, and no reply in time with
   `CHO_MESSAGE_REQUEST_TIMEOUT`.
 - NATS has no key: the `key` of a message is not sent.
+- **Ask a subject of a core subscription only.** A request to a subject a stream
+  holds is answered by JetStream, with its acknowledgement of the message, and
+  not by the handler: `publish` to those.
 
 **With the connection.** `app.linked.instance` is the connection of the
 application, once `start()` resolved. Publish and request anything with it:

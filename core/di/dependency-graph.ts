@@ -351,7 +351,17 @@ function build_module_scope(
     declare_node(new DependencyNode(controller, ctr), "a controller");
   }
   // The module itself is in its own scope, so it can be created and injected.
-  declare_node(new DependencyNode(meta, ctr), "the module itself");
+  const itself = new DependencyNode(meta, ctr);
+  declare_node(itself, "the module itself");
+  // A module made by `configure`: what it declares was written for the module
+  // it is made from, and may inject that class. Here it is the module itself,
+  // unless the module declares that token.
+  for (const origin of meta.madeFrom) {
+    if (!declaredAs.has(origin)) {
+      visible.set(origin, itself);
+      ambiguous.delete(origin);
+    }
+  }
 
   // A token this module declares shadows the imported ones, so declaring it
   // is how a module settles an ambiguous token.

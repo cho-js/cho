@@ -112,11 +112,13 @@ export function env_bool(key: string): boolean {
  * ```
  *
  * @param key The variable name.
- * @returns The variable's value as a number: `NaN` when it is not set or not a
- *   number.
+ * @returns The variable's value as a number: `NaN` when it is not set, empty
+ *   or not a number. A number is what `Number()` reads: `1e3` and `0x10` are.
  */
 export function env_num(key: string): number {
-  return Number(env(key));
+  const value = env(key);
+  // `Number("")` is 0: an empty variable is not the number zero.
+  return value === undefined || value.trim() === "" ? NaN : Number(value);
 }
 
 /**

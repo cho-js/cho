@@ -232,6 +232,37 @@ describe("format_help, declared flags", () => {
     assert.ok(help(App, "", "fs").includes(OPTIONS));
   });
 
+  it("lists a flag that negatable alone declares", () => {
+    class Files {
+      copy() {}
+    }
+    legacy(
+      Action("copy", {
+        boolean: ["force"],
+        negatable: ["color"],
+        alias: { c: "color" },
+        describe: { color: "Colors in the output" },
+      }),
+      Files,
+      "copy",
+    );
+    Controller()(Files);
+    class App {}
+    Module({ controllers: [Files] })(App);
+    assert.equal(
+      help(App, "copy", "fs"),
+      [
+        "Usage: fs copy [options] [args]",
+        "",
+        "Options:",
+        "  --force",
+        "  -c, --[no-]color  Colors in the output",
+        "  --help            Show this help",
+        "  --version         Show the version",
+      ].join("\n"),
+    );
+  });
+
   it("lists the flags of the @Main command", () => {
     class Cli {
       run() {}

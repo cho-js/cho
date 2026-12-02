@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { isChoError } from "@chojs/command";
@@ -246,6 +246,42 @@ describe("commit", () => {
       assert.equal(existsSync(join(folder, "libs")), false);
       assert.equal(await readFile(join(folder, "cho.json"), "utf8"), "{}\n");
     }));
+
+  // Making a link needs a right of its own on Windows.
+  it(
+    "writes nothing through a link that leaves the folder: CHO_CLI_WRITE_FAILED",
+    {
+      skip: process.platform === "win32",
+    },
+    () =>
+      with_folder(async (folder) => {
+        const workspace = join(folder, "shop");
+        const outside = join(folder, "outside");
+        await mkdir(join(workspace, "apps"), { recursive: true });
+        await mkdir(outside);
+        await symlink(outside, join(workspace, "apps", "link"));
+        // a link that stays in the folder is a folder as any other
+        await mkdir(join(workspace, "libs"));
+        await symlink(join(workspace, "libs"), join(workspace, "apps", "libs"));
+
+        const tree = new Tree(disk_host(workspace));
+        tree.create("apps/libs/kept.ts", "new\n");
+        await commit(tree);
+        assert.equal(existsSync(join(workspace, "libs", "kept.ts")), true);
+
+        for (const path of ["apps/link/users.ts", "apps/link/deep/users.ts"]) {
+          const escaping = new Tree(disk_host(workspace));
+          escaping.create(path, "new\n");
+          const error = await error_of(() => commit(escaping));
+          assert.equal(isChoError(error, "CHO_CLI_WRITE_FAILED"), true);
+          assert.match(
+            error.message,
+            /a link takes this path out of the folder/,
+          );
+        }
+        assert.deepEqual(await files_of(outside), []);
+      }),
+  );
 
   it("says so when the root is not there: CHO_CLI_WRITE_FAILED", () =>
     with_folder(async (folder) => {

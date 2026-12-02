@@ -282,6 +282,10 @@ that is given does not change.
   middlewares and its error handler. What is given comes after: the imports
   after its imports, the providers after its providers. An import the module
   already has is not added again.
+- **In the new module, the class it is made from names the new module.** A
+  provider or a controller of the module that injects the module class gets the
+  instance of the new one. The same holds for a module made from a module that
+  was made by `configure`.
 - **A provider given for a token the module already provides replaces it**: the
   provider of the module is left out of the new one, so a placeholder never
   runs. Two providers given for one token are still a mistake
@@ -803,8 +807,9 @@ Runtime helpers that work on every runtime:
 
 - `env(key)`, `env_bool(key)`, `env_num(key)`: read an environment variable
   (`undefined`, `false` or `NaN` when it is missing or cannot be read).
-  `env_bool` accepts `1`, `true`, `yes` and `on`, in any case. Variables come
-  from the source given to `set_env`, then from `process.env`.
+  `env_bool` accepts `1`, `true`, `yes` and `on`, in any case. `env_num` is
+  `NaN` for an empty variable too, and for one that is not a number. Variables
+  come from the source given to `set_env`, then from `process.env`.
 - `set_env(source)`: give the environment to read first, as a record (such as a
   Cloudflare Workers `env`) or a function; only string values count. It applies
   to the whole program, and is needed on runtimes without `process`. Call it at
@@ -1022,7 +1027,9 @@ type ChoValidator<Output = unknown, Input = unknown> =
   [specification](https://standardschema.dev/schema) lists them. This is the
   shape to use.
 - **An object with a `parse` method** that returns the value, or throws. It is
-  the older shape, and it stays accepted.
+  the older shape, and it stays accepted. `JSON`, `Date` and `URL` have a
+  `parse` function and are not validators: one of them given where a validator
+  goes is refused as any other value that is not one.
 
 `@chojs/core` depends on no schema library, and not on the package of the
 specification either: `StandardSchemaV1`, `StandardJSONSchemaV1` and

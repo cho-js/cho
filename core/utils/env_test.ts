@@ -93,6 +93,12 @@ describe("env_num", () => {
     with_env({ [KEY]: undefined }, () => assert.ok(Number.isNaN(env_num(KEY))));
     with_env({ [KEY]: "abc" }, () => assert.ok(Number.isNaN(env_num(KEY))));
   });
+
+  it("is NaN for an empty variable, not zero", () => {
+    with_env({ [KEY]: "" }, () => assert.ok(Number.isNaN(env_num(KEY))));
+    with_env({ [KEY]: "  " }, () => assert.ok(Number.isNaN(env_num(KEY))));
+    with_env({ [KEY]: "0" }, () => assert.equal(env_num(KEY), 0));
+  });
 });
 
 /** Run `fn` with a `set_env` source, then remove it. */

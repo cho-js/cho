@@ -12,6 +12,7 @@ import { assert_known_options, assert_module_options } from "./decorations.ts";
 import {
   EXPORTS,
   IMPORTS,
+  MADE_FROM,
   MODULE,
   type ModuleRecord,
   PROVIDERS,
@@ -164,6 +165,9 @@ export function configure<C extends Ctr>(
     ],
     // A module that exports itself exports the new class.
     [EXPORTS]: record[EXPORTS].map((token) => token === module ? made : token),
+    // What the module declares may inject the module: in the scope of the new
+    // class, the class it is made from names the new one.
+    [MADE_FROM]: [...record[MADE_FROM] ?? [], module],
   });
   return made;
 }

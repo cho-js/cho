@@ -326,8 +326,19 @@ function standard_of(value: object): StandardSchemaV1.Props | undefined {
 }
 
 /**
+ * Objects of the language that have a `parse` function and validate nothing.
+ * One of them given as a validator is a mistake, such as `Body(Date)`.
+ */
+const NOT_VALIDATORS: ReadonlySet<unknown> = new Set<unknown>([
+  JSON,
+  Date,
+  globalThis.URL,
+]);
+
+/**
  * Whether a value is a validator: an object, or a function, that is a
- * Standard Schema with a `validate` function or has a `parse` method.
+ * Standard Schema with a `validate` function or has a `parse` method. `JSON`,
+ * `Date` and `URL` have a `parse` function and are not validators.
  *
  * @param value Any value.
  * @returns `true` for a validator.
@@ -341,7 +352,8 @@ export function is_validator(value: unknown): value is ChoValidator {
     return false;
   }
   return standard_of(value) !== undefined ||
-    typeof (value as { parse?: unknown }).parse === "function";
+    (typeof (value as { parse?: unknown }).parse === "function" &&
+      !NOT_VALIDATORS.has(value));
 }
 
 /** One key of a path: a string or a number, whatever the validator gave. */

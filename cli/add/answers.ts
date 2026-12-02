@@ -57,6 +57,27 @@ export type NameProblem = {
 };
 
 /**
+ * The problem of a name the workspace has a project of. No answer changes
+ * it: it is known before the type of the project is.
+ *
+ * @param name The name.
+ * @param workspace The workspace.
+ * @returns The problem, or `undefined` when no project has the name.
+ */
+function project_problem(
+  name: string,
+  workspace: Workspace,
+): NameProblem | undefined {
+  // Its own names only: every object has a `constructor`.
+  return Object.hasOwn(workspace.config.projects, name)
+    ? {
+      code: "CHO_CLI_PROJECT_EXISTS",
+      mistake: `The workspace has a project named ${name} already`,
+    }
+    : undefined;
+}
+
+/**
  * Why a name cannot be the one of a new project: the workspace has a project
  * of that name, or its folder exists.
  *
@@ -72,11 +93,9 @@ export function name_problem(
   tree: Tree,
   choice: ProjectChoice,
 ): NameProblem | undefined {
-  if (name in workspace.config.projects) {
-    return {
-      code: "CHO_CLI_PROJECT_EXISTS",
-      mistake: `The workspace has a project named ${name} already`,
-    };
+  const taken = project_problem(name, workspace);
+  if (taken) {
+    return taken;
   }
   const root = `${folder_of(workspace.config, choice)}/${name}`;
   if (tree.exists(root)) {
@@ -113,6 +132,15 @@ export async function ask_answers(
   ask: ChoPrompts = createPrompts(),
 ): Promise<Answers> {
   const { yes } = flags;
+
+  // Before any question: a name that is taken is so whatever is answered,
+  // and where nobody can answer it is the mistake to tell.
+  const taken = flags.name === undefined
+    ? undefined
+    : project_problem(flags.name, workspace);
+  if (taken) {
+    throw cli_error(taken.code, `${taken.mistake}. Nothing was written.`);
+  }
 
   let type = flags.type;
   if (type === undefined) {

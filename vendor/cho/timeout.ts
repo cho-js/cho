@@ -66,6 +66,9 @@ export function timeout(options: TimeoutOptions): ChoWebMiddlewareFn {
           if (!done) {
             clearTimeout(timer);
             resolve(response);
+          } else {
+            // Nobody reads it: its source is told, and holds nothing more.
+            response?.body?.cancel().catch(() => {});
           }
         },
         (error) => {

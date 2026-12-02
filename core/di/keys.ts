@@ -43,6 +43,8 @@ export const EXPORTS: unique symbol = Symbol.for("chojs.core.exports");
 export const PROVIDERS: unique symbol = Symbol.for("chojs.core.providers");
 /** The controllers a module declares. */
 export const CONTROLLERS: unique symbol = Symbol.for("chojs.core.controllers");
+/** Metadata key: the modules a module made by `configure` was made from. */
+export const MADE_FROM: unique symbol = Symbol.for("chojs.core.madeFrom");
 /** Marks a class as a controller (`@Controller`). */
 export const CONTROLLER: unique symbol = Symbol.for("chojs.core.isController");
 /** The middlewares of a class or a method (`@Middlewares`). */
@@ -61,6 +63,7 @@ export const CORE_KEYS: ReadonlySet<PropertyKey> = new Set<PropertyKey>([
   EXPORTS,
   PROVIDERS,
   CONTROLLERS,
+  MADE_FROM,
   CONTROLLER,
   MIDDLEWARES,
   ERROR_HANDLER,
@@ -113,4 +116,9 @@ export type ModuleRecord = InjectableRecord & {
   readonly [PROVIDERS]: readonly (Provider | Ctr)[];
   /** `@Controller` classes this module declares. */
   readonly [CONTROLLERS]: readonly Ctr[];
+  /**
+   * The modules a module made by `configure` was made from, the nearest last.
+   * In its scope each of them names the module itself.
+   */
+  readonly [MADE_FROM]?: readonly Ctr[];
 };

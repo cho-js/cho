@@ -412,6 +412,38 @@ describe("error handlers", () => {
     );
   });
 
+  it("are printed with their causes when no handler takes them", async () => {
+    class Broken {
+      constructor() {
+        throw new Error("no clock", { cause: new Error("clock is off") });
+      }
+      handle() {}
+    }
+    Injectable()(Broken);
+    const Ctrl = controller("x");
+    Middlewares(Broken)(Ctrl);
+    const { code, error } = await run(
+      ChoCommand.create(module_of([Ctrl], [Broken])),
+      "x",
+    );
+    assert.equal(code, 1);
+    assert.deepEqual(error, [
+      "Error: Failed to create Broken in module Mod\n" +
+      "  Caused by: no clock\n" +
+      "  Caused by: clock is off",
+    ]);
+    // a chain that is a loop ends
+    const first = new Error("first");
+    first.cause = new Error("second", { cause: first });
+    const looped = await run(
+      ChoCommand.create(module_of([controller("y", () => {
+        throw first;
+      })])),
+      "y",
+    );
+    assert.equal((looped.error[0] as string).split("\n").length, 6);
+  });
+
   it("give 1 when the error handler returns anything but an exit code", async () => {
     const Ctrl = controller("x", boom);
     Catch(() => "handled")(Ctrl);

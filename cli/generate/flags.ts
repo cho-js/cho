@@ -100,7 +100,8 @@ export function read_flags(args: ChoArgs): Flags {
 
   let path: string | undefined;
   if (args.path !== undefined) {
-    path = String(args.path);
+    // `apps/api/users/`, as a shell completes a folder: the same folder
+    path = String(args.path).replace(/(?<=[^/])\/$/, "");
     const mistake = path_mistake(path);
     if (mistake !== undefined) {
       throw cli_error(

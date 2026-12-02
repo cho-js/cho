@@ -252,6 +252,34 @@ describe("openApiDocument, the operations", () => {
     assert.deepEqual(of_document, of_routes);
   });
 
+  it("has one path item for a path whose parameters have other names", async () => {
+    class Users {
+      get() {}
+      remove() {}
+      posts() {}
+    }
+    legacy(Get(":id"), Users, "get");
+    legacy(Delete(":userId"), Users, "remove");
+    legacy(
+      args(Param("userId", standard({ type: "integer" }))),
+      Users,
+      "remove",
+    );
+    legacy(Get(":user/posts/:post"), Users, "posts");
+    Controller({ route: "users" })(Users);
+    const { paths } = await document_of([Users]);
+    // `/users/{id}` and `/users/{userId}` are one path in OpenAPI
+    assert.deepEqual(Object.keys(paths), [
+      "/users/{id}",
+      "/users/{user}/posts/{post}",
+    ]);
+    assert.deepEqual(Object.keys(paths["/users/{id}"]!), ["get", "delete"]);
+    // the parameter has the name of the path it is under
+    assert.deepEqual(paths["/users/{id}"]!.delete!.parameters, [
+      { name: "id", in: "path", required: true, schema: { type: "integer" } },
+    ]);
+  });
+
   it("leaves out what is hidden, on a handler, a controller or a feature", async () => {
     class Users {
       shown() {}
