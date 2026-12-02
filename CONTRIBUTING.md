@@ -298,7 +298,8 @@ the `version` of a `deno.json` or a `CHANGELOG.md` by hand.
 
 1. Every push to `main` updates a release pull request, with the next version
    and the changelog of each package that changed.
-2. Merging that pull request tags a GitHub release for each package, and
-   publishes it to [JSR](https://jsr.io/@chojs).
+2. Merging that pull request tags a GitHub release for each package, runs the
+   CI, and publishes the packages to [JSR](https://jsr.io/@chojs) when it
+   passes.
 3. The command-line tool is also sent to npm, where it waits: a maintainer
    approves it there, and only then it is public (`cli/specs.md`, section 10.2).

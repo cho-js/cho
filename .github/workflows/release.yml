@@ -4,8 +4,8 @@
 #    conventional commits since the last release: version bumps in each
 #    package's deno.json, and CHANGELOG.md entries.
 # 2. Merging that pull request tags a GitHub release per package
-#    (core-v3.0.0, command-v3.0.0, ...), checks the code, then publishes to
-#    JSR.
+#    (core-v3.0.0, command-v3.0.0, ...), runs the CI (ci.yml), then
+#    publishes to JSR.
 #
 # `deno publish` from the workspace root publishes every package whose version
 # is not on JSR yet, and skips the others.
@@ -31,7 +31,8 @@
 # The actions are named by their commit, not by a tag: a tag can be moved to
 # other code, and this workflow writes to the repository and publishes. The
 # comment after each one is the version of that commit. To take a newer one,
-# change both.
+# change both. The CI, which this workflow calls, names its actions by tag: it
+# can read the repository, and nothing more.
 name: Release
 
 on:
@@ -55,31 +56,20 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+  # The CI, whole: the four runtimes, the brokers, macOS and Windows. The push
+  # to main starts the CI too, beside this workflow, and nothing here waits
+  # for that run: so this one calls the CI itself, and `publish` needs it. A
+  # release whose code fails on one runtime is not published.
+  #
   # The checks run the code of the repository, and of what it depends on. They
-  # have a job of their own, which cannot publish: the identity that JSR and
-  # npm trust (`id-token`) is given to `publish` alone, and `publish` runs
-  # no test.
+  # cannot publish: the identity that JSR and npm trust (`id-token`) is given
+  # to `publish` alone, and `publish` runs no test.
   verify:
     needs: release-please
     if: ${{ needs.release-please.outputs.releases_created == 'true' }}
-    runs-on: ubuntu-latest
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-        with:
-          deno-version: v2.x
-
-      - name: Install
-        run: deno install
-
-      - name: Check
-        run: |
-          deno check .
-          deno lint
-          deno task test
+    uses: ./.github/workflows/ci.yml
 
   publish:
     needs: [release-please, verify]
