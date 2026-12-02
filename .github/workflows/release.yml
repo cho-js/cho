@@ -27,6 +27,11 @@
 #
 # or on npmjs.com, in "Staged Packages" of the package. So a release is not
 # done when this workflow is green: the approval is a step by hand.
+#
+# The actions are named by their commit, not by a tag: a tag can be moved to
+# other code, and this workflow writes to the repository and publishes. The
+# comment after each one is the version of that commit. To take a newer one,
+# change both.
 name: Release
 
 on:
@@ -45,7 +50,7 @@ jobs:
       releases_created: ${{ steps.release.outputs.releases_created }}
     steps:
       - id: release
-        uses: googleapis/release-please-action@v5
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
@@ -61,9 +66,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.x
 
@@ -84,9 +89,9 @@ jobs:
       contents: read
       id-token: write # JSR and npm authenticate GitHub Actions with OIDC
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.x
 
@@ -96,7 +101,7 @@ jobs:
       - name: Publish to JSR
         run: deno publish
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24" # `npm stage` needs npm 11.15.0 or later
           registry-url: https://registry.npmjs.org
