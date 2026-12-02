@@ -1,3 +1,4 @@
+#!/bin/sh
 # used to run tests in all runtimes
 set -e
 
