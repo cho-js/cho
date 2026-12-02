@@ -240,7 +240,9 @@ A web adapter connects `@chojs/web` to an HTTP library. It lives in
   returns a module.
 - Add the package to the `workspace` of the root `deno.json`, to
   `release-please-config.json` and to `.release-please-manifest.json`, and list
-  it in the root `README.md` and in `web/README.md`.
+  it in the root `README.md` and in `web/README.md`. Give each of its entry
+  points a path in `tsconfig.json`: Node.js and Bun find the package there
+  (`tsconfig_test.ts` fails otherwise).
 
 A broker adapter does the same for `@chojs/message`: it implements `Linker` from
 `@chojs/message/linker`, and decides what its broker does with a message that

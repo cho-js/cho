@@ -7,16 +7,23 @@
       "@chojs/core/utils/test_utils": ["./core/utils/test_utils.ts"],
       "@chojs/command": ["./command/mod.ts"],
       "@chojs/web": ["./web/mod.ts"],
+      "@chojs/web/linker": ["./web/linker.ts"],
+      "@chojs/web/graph": ["./web/graph.ts"],
       "@chojs/web/serve": ["./web/serve.ts"],
       "@chojs/message": ["./message/mod.ts"],
       "@chojs/message/linker": ["./message/linker.ts"],
       "@chojs/message/graph": ["./message/graph.ts"],
+      "@chojs/vendor-cho": ["./vendor/cho/mod.ts"],
+      "@chojs/vendor-hono": ["./vendor/hono/mod.ts"],
+      "@chojs/vendor-fastify": ["./vendor/fastify/mod.ts"],
       "@chojs/vendor-kafka": ["./vendor/kafka/mod.ts"],
       "@chojs/vendor-nats": ["./vendor/nats/mod.ts"],
+      "@chojs/openapi": ["./extras/openapi/mod.ts"],
       "@chojs/asyncapi": ["./extras/asyncapi/mod.ts"],
       "@chojs/dev": ["./extras/dev/mod.ts"],
       "@chojs/prompt": ["./extras/prompt/mod.ts"],
-      "@chojs/prompt/testing": ["./extras/prompt/testing.ts"]
+      "@chojs/prompt/testing": ["./extras/prompt/testing.ts"],
+      "@chojs/cli": ["./cli/main.ts"]
     }
   }
 }
