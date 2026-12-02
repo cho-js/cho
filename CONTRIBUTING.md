@@ -116,7 +116,7 @@ section 7.
 Run these before you open a pull request. The CI runs the same ones.
 
 ```sh
-deno fmt                    # format
+deno fmt                    # format (the CI runs deno fmt --check)
 deno lint                   # lint
 deno check .                # type-check
 deno task test              # tests on Deno

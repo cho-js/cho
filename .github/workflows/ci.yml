@@ -27,6 +27,7 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno install
+      - run: deno fmt --check
       - run: deno check .
       - run: deno lint
       - run: tools/brokers.sh start nats
