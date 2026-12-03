@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.9.2](https://github.com/cho-js/cho/compare/vendor-cho-v3.9.1...vendor-cho-v3.9.2) (2026-12-02)
+
+
+### Miscellaneous Chores
+
+* **vendor-cho:** Synchronize cho versions
+
 ## [3.9.1](https://github.com/cho-js/cho/compare/vendor-cho-v3.9.0...vendor-cho-v3.9.1) (2026-12-01)
 
 ### Bug Fixes
