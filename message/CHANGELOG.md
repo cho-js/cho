@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.9.2](https://github.com/cho-js/cho/compare/message-v3.9.1...message-v3.9.2) (2026-12-02)
+
+
+### Miscellaneous Chores
+
+* **message:** Synchronize cho versions
+
 ## [3.9.1](https://github.com/cho-js/cho/compare/message-v3.9.0...message-v3.9.1) (2026-12-01)
 
 ### Bug Fixes

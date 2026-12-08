@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.9.2](https://github.com/cho-js/cho/compare/cli-v3.9.1...cli-v3.9.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* signal race ([#55](https://github.com/cho-js/cho/issues/55)) ([6b62f85](https://github.com/cho-js/cho/commit/6b62f85b230f2d859f930e38e65e2be0a150cadc))
+
 ## [3.9.1](https://github.com/cho-js/cho/compare/cli-v3.9.0...cli-v3.9.1) (2026-12-01)
 
 ### Bug Fixes
